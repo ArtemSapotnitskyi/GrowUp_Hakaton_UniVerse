@@ -3,12 +3,7 @@ import { View, Text, StyleSheet, Pressable } from "react-native";
 import { Href, useRouter } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import Svg, { Path } from "react-native-svg";
-
-interface AnnouncementProps {
-  title?: string;
-  subtitle?: string;
-  onPress?: () => void;
-}
+import { AnnouncementProps } from "../types";
 
 const MegaphoneIcon = () => (
   <Svg width={28} height={28} viewBox="0 0 24 24" fill="none">
@@ -30,9 +25,7 @@ const MegaphoneIcon = () => (
 );
 
 export default function Announcement({
-  //Zahardkodiw pominiat potom
-  title = "Wi-Fi upgrade today from 14:00",
-  subtitle = "Expect brief outages across campus",
+  announcement,
   onPress,
 }: AnnouncementProps) {
   const router = useRouter();
@@ -50,7 +43,7 @@ export default function Announcement({
     <Pressable
       onPress={handlePress}
       accessibilityRole="button"
-      accessibilityLabel={`${title}. ${subtitle}`}
+      accessibilityLabel={`${announcement.title}. ${announcement.subtitle}`}
       style={({ pressed }) => [styles.root, pressed && styles.pressed]}
     >
       <View style={styles.iconBox}>
@@ -59,10 +52,10 @@ export default function Announcement({
 
       <View style={styles.textBlock}>
         <Text style={styles.title} numberOfLines={1}>
-          {title}
+          {announcement.title}
         </Text>
         <Text style={styles.subtitle} numberOfLines={1}>
-          {subtitle}
+          {announcement.subtitle}
         </Text>
       </View>
 

@@ -9,19 +9,7 @@ import {
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import Svg, { Path } from "react-native-svg";
-
-export interface PromptSuggestion {
-  id: string;
-  label: string;
-  prompt?: string;
-  showDocIcon?: boolean;
-}
-
-interface AiAssistantCardProps {
-  suggestions: PromptSuggestion[];
-  onSubmit: (prompt: string) => void;
-  placeholder?: string;
-}
+import { AiAssistantCardProps } from "../types";
 
 const SparkleIcon = () => (
   <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
