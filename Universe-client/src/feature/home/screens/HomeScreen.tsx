@@ -7,11 +7,10 @@ import Announcement from "@/feature/home/components/Announcement";
 import AiAssistantCard from "@/feature/home/components/AiAssistantCard";
 import QuestCard from "@/feature/home/components/QuestCard";
 import { SCHEDULE_SEED } from "@/feature/schedule/data/seed";
-import { LessonItem, LessonRuntimeInfo } from "@/feature/schedule/types";
+import { LessonItem } from "@/feature/schedule/types";
 import {
   formatCurrentTime,
-  getLessonRuntimeInfo,
-  sortLessonsByTime,
+  organizeDaySchedule,
   toDateKey,
 } from "@/feature/schedule/utils/lessonHelpers";
 import { useActiveScreenClock } from "@/shared/hooks/useActiveScreenClock";
@@ -22,30 +21,15 @@ import {
   LEADERBOARD_PREVIEW_SEED,
 } from "../data/seed";
 
-interface ActiveLessonEntry {
-  lesson: LessonItem;
-  runtime: LessonRuntimeInfo;
-}
-
 export default function HomeScreen() {
   const router = useRouter();
   const { now, isScreenActive } = useActiveScreenClock(true);
   const latestAnnouncement = ANNOUNCEMENTS_SEED[0];
 
-  const activeLesson = useMemo<ActiveLessonEntry | null>(() => {
+  const featuredLesson = useMemo(() => {
     const todayKey = toDateKey(now);
-    const todayLessons = sortLessonsByTime(
-      SCHEDULE_SEED.filter((item) => item.date === todayKey),
-    );
-
-    for (const lesson of todayLessons) {
-      const runtime = getLessonRuntimeInfo(lesson, now);
-      if (runtime.status === "now") {
-        return { lesson, runtime };
-      }
-    }
-
-    return null;
+    const todayLessons = SCHEDULE_SEED.filter((item) => item.date === todayKey);
+    return organizeDaySchedule(todayLessons, now, true).featured;
   }, [now]);
 
   const handleCheckIn = (lesson: LessonItem) => {
@@ -83,12 +67,15 @@ export default function HomeScreen() {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        {activeLesson && (
+        {featuredLesson && (
           <ActiveLessonCard
-            lesson={activeLesson.lesson}
-            progress={activeLesson.runtime.progress}
-            minutesLeft={activeLesson.runtime.minutesLeft}
-            remainingMs={activeLesson.runtime.remainingMs}
+            key={featuredLesson.lesson.id}
+            lesson={featuredLesson.lesson}
+            status={featuredLesson.status}
+            progress={featuredLesson.runtime.progress}
+            minutesLeft={featuredLesson.runtime.minutesLeft}
+            minutesUntilStart={featuredLesson.runtime.minutesUntilStart}
+            remainingMs={featuredLesson.runtime.remainingMs}
             currentTime={formatCurrentTime(now)}
             isActiveScreen={isScreenActive}
             onCheckInPress={handleCheckIn}
@@ -121,6 +108,6 @@ const style = StyleSheet.create({
   content: {
     paddingHorizontal: 20,
     paddingBottom: 24,
-    gap: 12,
+    gap: 16,
   },
 });

@@ -10,8 +10,7 @@ import { LessonItem } from "../types";
 import { addDays, normalizeDate } from "../utils/weekHelpers";
 import {
   formatCurrentTime,
-  getLessonRuntimeInfo,
-  sortLessonsByTime,
+  organizeDaySchedule,
   toDateKey,
 } from "../utils/lessonHelpers";
 import { useActiveScreenClock } from "@/shared/hooks/useActiveScreenClock";
@@ -25,13 +24,13 @@ export default function ScheduleScreen() {
   const isTodaySelected = toDateKey(selectedDate) === toDateKey(new Date());
   const { now, isScreenActive } = useActiveScreenClock(isTodaySelected);
 
-  const lessonsForDay = useMemo(() => {
+  const daySchedule = useMemo(() => {
     const selectedKey = toDateKey(selectedDate);
     const filtered = SCHEDULE_SEED.filter(
       (lesson) => lesson.date === selectedKey,
     );
-    return sortLessonsByTime(filtered);
-  }, [selectedDate]);
+    return organizeDaySchedule(filtered, now, isTodaySelected);
+  }, [selectedDate, now, isTodaySelected]);
 
   const handlePrevWeek = () => {
     setSelectedDate((prev) => addDays(prev, -7));
@@ -52,6 +51,8 @@ export default function ScheduleScreen() {
     });
   };
 
+  const isEmpty = !daySchedule.featured && daySchedule.regular.length === 0;
+
   return (
     <View style={styles.root}>
       <HeaderBar title="My Schedule" coins={233} />
@@ -69,7 +70,7 @@ export default function ScheduleScreen() {
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
       >
-        {lessonsForDay.length === 0 ? (
+        {isEmpty ? (
           <View style={styles.emptyCard}>
             <Text style={styles.emptyTitle}>No classes on this day</Text>
             <Text style={styles.emptySubtitle}>
@@ -77,34 +78,34 @@ export default function ScheduleScreen() {
             </Text>
           </View>
         ) : (
-          lessonsForDay.map((lesson) => {
-            const runtime = getLessonRuntimeInfo(lesson, now);
+          <>
+            {daySchedule.featured && (
+              <ActiveLessonCard
+                key={daySchedule.featured.lesson.id}
+                lesson={daySchedule.featured.lesson}
+                status={daySchedule.featured.status}
+                progress={daySchedule.featured.runtime.progress}
+                minutesLeft={daySchedule.featured.runtime.minutesLeft}
+                minutesUntilStart={
+                  daySchedule.featured.runtime.minutesUntilStart
+                }
+                remainingMs={daySchedule.featured.runtime.remainingMs}
+                currentTime={formatCurrentTime(now)}
+                isActiveScreen={isScreenActive}
+                onCheckInPress={handleCheckIn}
+                onRoutePress={handleRoute}
+              />
+            )}
 
-            if (runtime.status === "now") {
-              return (
-                <ActiveLessonCard
-                  key={lesson.id}
-                  lesson={lesson}
-                  progress={runtime.progress}
-                  minutesLeft={runtime.minutesLeft}
-                  remainingMs={runtime.remainingMs}
-                  currentTime={formatCurrentTime(now)}
-                  isActiveScreen={isScreenActive}
-                  onCheckInPress={handleCheckIn}
-                  onRoutePress={handleRoute}
-                />
-              );
-            }
-
-            return (
+            {daySchedule.regular.map(({ lesson, status }) => (
               <LessonCard
                 key={lesson.id}
                 lesson={lesson}
-                status={runtime.status}
+                status={status}
                 onRoutePress={handleRoute}
               />
-            );
-          })
+            ))}
+          </>
         )}
       </ScrollView>
     </View>

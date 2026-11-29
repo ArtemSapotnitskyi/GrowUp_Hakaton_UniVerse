@@ -1,4 +1,10 @@
-import { LessonItem, LessonRuntimeInfo } from "../types";
+import {
+  FeaturedLessonEntry,
+  LessonItem,
+  LessonRuntimeInfo,
+  OrganizedDaySchedule,
+  RegularLessonEntry,
+} from "../types";
 
 export function toDateKey(date: Date): string {
   const year = date.getFullYear();
@@ -21,6 +27,29 @@ export function formatMinutesToTime(totalMinutes: number): string {
   return `${hours}:${minutes}`;
 }
 
+export function formatCurrentTime(date: Date): string {
+  const hours = String(date.getHours()).padStart(2, "0");
+  const minutes = String(date.getMinutes()).padStart(2, "0");
+  return `${hours}:${minutes}`;
+}
+
+export function formatStartsIn(totalMinutes: number): string {
+  const safeMinutes = Math.max(1, totalMinutes);
+
+  if (safeMinutes < 60) {
+    return `Starts in ${safeMinutes} min`;
+  }
+
+  const hours = Math.floor(safeMinutes / 60);
+  const minutes = safeMinutes % 60;
+
+  if (minutes === 0) {
+    return `Starts in ${hours}h`;
+  }
+
+  return `Starts in ${hours}h ${minutes}m`;
+}
+
 export function getLessonRuntimeInfo(
   lesson: LessonItem,
   now: Date,
@@ -28,11 +57,23 @@ export function getLessonRuntimeInfo(
   const todayKey = toDateKey(now);
 
   if (lesson.date < todayKey) {
-    return { status: "past", progress: 1, minutesLeft: 0, remainingMs: 0 };
+    return {
+      status: "past",
+      progress: 1,
+      minutesLeft: 0,
+      minutesUntilStart: 0,
+      remainingMs: 0,
+    };
   }
 
   if (lesson.date > todayKey) {
-    return { status: "upcoming", progress: 0, minutesLeft: 0, remainingMs: 0 };
+    return {
+      status: "upcoming",
+      progress: 0,
+      minutesLeft: 0,
+      minutesUntilStart: 0,
+      remainingMs: 0,
+    };
   }
 
   const nowSeconds =
@@ -41,11 +82,24 @@ export function getLessonRuntimeInfo(
   const endSeconds = parseTimeToMinutes(lesson.endTime) * 60;
 
   if (nowSeconds < startSeconds) {
-    return { status: "upcoming", progress: 0, minutesLeft: 0, remainingMs: 0 };
+    const secondsUntilStart = startSeconds - nowSeconds;
+    return {
+      status: "upcoming",
+      progress: 0,
+      minutesLeft: 0,
+      minutesUntilStart: Math.max(1, Math.ceil(secondsUntilStart / 60)),
+      remainingMs: 0,
+    };
   }
 
   if (nowSeconds >= endSeconds) {
-    return { status: "past", progress: 1, minutesLeft: 0, remainingMs: 0 };
+    return {
+      status: "past",
+      progress: 1,
+      minutesLeft: 0,
+      minutesUntilStart: 0,
+      remainingMs: 0,
+    };
   }
 
   const durationSeconds = Math.max(1, endSeconds - startSeconds);
@@ -56,6 +110,7 @@ export function getLessonRuntimeInfo(
     status: "now",
     progress: Math.min(1, Math.max(0, elapsedSeconds / durationSeconds)),
     minutesLeft: Math.max(1, Math.ceil(remainingSeconds / 60)),
+    minutesUntilStart: 0,
     remainingMs: remainingSeconds * 1000,
   };
 }
@@ -66,8 +121,67 @@ export function sortLessonsByTime(lessons: LessonItem[]): LessonItem[] {
   );
 }
 
-export function formatCurrentTime(date: Date): string {
-  const hours = String(date.getHours()).padStart(2, "0");
-  const minutes = String(date.getMinutes()).padStart(2, "0");
-  return `${hours}:${minutes}`;
+export function organizeDaySchedule(
+  lessons: LessonItem[],
+  now: Date,
+  includeFeatured: boolean,
+): OrganizedDaySchedule {
+  const sorted = sortLessonsByTime(lessons);
+  const evaluated = sorted.map((lesson) => ({
+    lesson,
+    runtime: getLessonRuntimeInfo(lesson, now),
+  }));
+
+  if (!includeFeatured) {
+    return {
+      featured: null,
+      regular: evaluated.map(({ lesson, runtime }) => ({
+        lesson,
+        status: runtime.status === "past" ? "past" : "upcoming",
+      })),
+    };
+  }
+
+  const nowItems = evaluated.filter((item) => item.runtime.status === "now");
+  const upcomingItems = evaluated.filter(
+    (item) => item.runtime.status === "upcoming",
+  );
+  const pastItems = evaluated.filter((item) => item.runtime.status === "past");
+
+  let featured: FeaturedLessonEntry | null = null;
+  let remainingUpcoming: RegularLessonEntry[] = [];
+
+  if (nowItems.length > 0) {
+    const [current, ...overlappingNow] = nowItems;
+    featured = {
+      lesson: current.lesson,
+      status: "now",
+      runtime: current.runtime,
+    };
+    remainingUpcoming = [...overlappingNow, ...upcomingItems].map((item) => ({
+      lesson: item.lesson,
+      status: "upcoming",
+    }));
+  } else if (upcomingItems.length > 0) {
+    const [nextUp, ...restUpcoming] = upcomingItems;
+    featured = {
+      lesson: nextUp.lesson,
+      status: "upcoming",
+      runtime: nextUp.runtime,
+    };
+    remainingUpcoming = restUpcoming.map((item) => ({
+      lesson: item.lesson,
+      status: "upcoming",
+    }));
+  }
+
+  const finishedAtBottom: RegularLessonEntry[] = pastItems.map((item) => ({
+    lesson: item.lesson,
+    status: "past",
+  }));
+
+  return {
+    featured,
+    regular: [...remainingUpcoming, ...finishedAtBottom],
+  };
 }

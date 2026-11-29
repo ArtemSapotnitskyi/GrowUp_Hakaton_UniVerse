@@ -10,6 +10,7 @@ import {
 } from "react-native";
 import Svg, { Path, Rect } from "react-native-svg";
 import { ActiveLessonCardProps } from "../types";
+import { formatStartsIn } from "../utils/lessonHelpers";
 
 interface IconProps {
   color: string;
@@ -65,8 +66,10 @@ const RouteIcon = ({ color }: IconProps) => (
 
 export default function ActiveLessonCard({
   lesson,
+  status,
   progress,
   minutesLeft,
+  minutesUntilStart,
   remainingMs,
   currentTime,
   isActiveScreen,
@@ -79,8 +82,15 @@ export default function ActiveLessonCard({
   const dotOpacity = useRef(new Animated.Value(1)).current;
   const dotScale = useRef(new Animated.Value(1)).current;
 
+  const isNow = status === "now";
+
   useEffect(() => {
     if (trackWidth === 0) return;
+
+    if (!isNow) {
+      progressTranslateX.setValue(-trackWidth);
+      return;
+    }
 
     const clampedProgress = Math.min(1, Math.max(0, progress));
     const currentOffset = -trackWidth * (1 - clampedProgress);
@@ -100,10 +110,17 @@ export default function ActiveLessonCard({
     return () => {
       animation.stop();
     };
-  }, [trackWidth, progress, remainingMs, isActiveScreen, progressTranslateX]);
+  }, [
+    trackWidth,
+    isNow,
+    progress,
+    remainingMs,
+    isActiveScreen,
+    progressTranslateX,
+  ]);
 
   useEffect(() => {
-    if (!isActiveScreen) {
+    if (!isNow || !isActiveScreen) {
       dotOpacity.setValue(1);
       dotScale.setValue(1);
       return;
@@ -147,26 +164,32 @@ export default function ActiveLessonCard({
     return () => {
       pulse.stop();
     };
-  }, [isActiveScreen, dotOpacity, dotScale]);
+  }, [isNow, isActiveScreen, dotOpacity, dotScale]);
 
   const handleTrackLayout = (event: LayoutChangeEvent) => {
     setTrackWidth(event.nativeEvent.layout.width);
   };
 
+  const statusText = isNow
+    ? `${minutesLeft} min left`
+    : formatStartsIn(minutesUntilStart);
+
   return (
     <View style={[styles.card, { backgroundColor: lesson.accentColor }]}>
       <View style={styles.topRow}>
         <View style={styles.nowPill}>
-          <Animated.View
-            style={[
-              styles.nowDot,
-              { opacity: dotOpacity, transform: [{ scale: dotScale }] },
-            ]}
-          />
-          <Text style={styles.nowText}>NOW</Text>
+          {isNow && (
+            <Animated.View
+              style={[
+                styles.nowDot,
+                { opacity: dotOpacity, transform: [{ scale: dotScale }] },
+              ]}
+            />
+          )}
+          <Text style={styles.nowText}>{isNow ? "NOW" : "UPCOMING"}</Text>
         </View>
 
-        <Text style={styles.timeLeftText}>{minutesLeft} min left</Text>
+        <Text style={styles.timeLeftText}>{statusText}</Text>
       </View>
 
       <Text style={styles.title} numberOfLines={2}>
@@ -192,7 +215,9 @@ export default function ActiveLessonCard({
         </View>
 
         <View style={styles.timeRow}>
-          <Text style={styles.timeLabel}>{currentTime}</Text>
+          <Text style={styles.timeLabel}>
+            {isNow ? currentTime : lesson.startTime}
+          </Text>
           <Text style={styles.timeLabel}>{lesson.endTime}</Text>
         </View>
       </View>

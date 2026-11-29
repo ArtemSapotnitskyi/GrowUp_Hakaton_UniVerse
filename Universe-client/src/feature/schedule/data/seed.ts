@@ -8,7 +8,7 @@ function buildScheduleSeed(): LessonItem[] {
   const monday = getStartOfWeek(now);
   const nowMinutes = now.getHours() * 60 + now.getMinutes();
 
-  const activeStart = nowMinutes - 52;
+  const activeStart = nowMinutes - 51;
   const activeEnd = nowMinutes + 38;
   const nextStart = activeEnd + 15;
   const nextEnd = nextStart + 90;

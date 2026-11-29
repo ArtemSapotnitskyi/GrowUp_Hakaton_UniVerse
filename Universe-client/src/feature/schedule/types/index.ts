@@ -29,13 +29,32 @@ export interface LessonRuntimeInfo {
   status: LessonStatus;
   progress: number;
   minutesLeft: number;
+  minutesUntilStart: number;
   remainingMs: number;
+}
+
+export interface FeaturedLessonEntry {
+  lesson: LessonItem;
+  status: Exclude<LessonStatus, "past">;
+  runtime: LessonRuntimeInfo;
+}
+
+export interface RegularLessonEntry {
+  lesson: LessonItem;
+  status: Exclude<LessonStatus, "now">;
+}
+
+export interface OrganizedDaySchedule {
+  featured: FeaturedLessonEntry | null;
+  regular: RegularLessonEntry[];
 }
 
 export interface ActiveLessonCardProps {
   lesson: LessonItem;
+  status: Exclude<LessonStatus, "past">;
   progress: number;
   minutesLeft: number;
+  minutesUntilStart: number;
   remainingMs: number;
   currentTime: string;
   isActiveScreen: boolean;

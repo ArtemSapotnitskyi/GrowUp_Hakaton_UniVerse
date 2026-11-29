@@ -1,9 +1,10 @@
 import { View, Text, StyleSheet } from "react-native";
+import ProfileScreen from "@/feature/profile/screens/ProfileScreen";
 
 export default function ProfileRoute() {
   return (
     <View style={styles.root}>
-      <Text>Profile</Text>
+      <ProfileScreen />
     </View>
   );
 }
