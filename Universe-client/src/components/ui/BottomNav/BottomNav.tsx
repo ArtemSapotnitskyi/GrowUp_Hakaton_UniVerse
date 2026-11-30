@@ -165,9 +165,12 @@ export default function BottomNav() {
     ({ matchPath }) =>
       pathname === matchPath || pathname.startsWith(`${matchPath}/`),
   );
-  const activeIndex = matchedIndex >= 0 ? matchedIndex : 0;
+
+  const activeIndex = matchedIndex; //If is a Profile, activeIndex = -1
+  const hasActiveTab = activeIndex >= 0;
 
   const translateX = useRef(new Animated.Value(0)).current;
+  const pillOpacity = useRef(new Animated.Value(hasActiveTab ? 1 : 0)).current;
   const pillScaleX = useRef(new Animated.Value(1)).current;
   const pillScaleY = useRef(new Animated.Value(1)).current;
   const iconScales = useRef(
@@ -180,13 +183,48 @@ export default function BottomNav() {
   useEffect(() => {
     if (containerWidth === 0) return;
 
+    if (!hasActiveTab) {
+      prevIndex.current = -1;
+      Animated.parallel([
+        Animated.timing(pillOpacity, {
+          toValue: 0,
+          duration: 150,
+          useNativeDriver: true,
+        }),
+        ...iconScales.map((scale) =>
+          Animated.spring(scale, {
+            toValue: 0.96,
+            stiffness: 280,
+            damping: 20,
+            useNativeDriver: true,
+          }),
+        ),
+      ]).start();
+      return;
+    }
+
     const tabWidth = containerWidth / TABS.length;
     const targetX = activeIndex * tabWidth + (tabWidth - PILL_WIDTH) / 2;
 
-    if (!isInitialized.current) {
+    if (!isInitialized.current || prevIndex.current === -1) {
       translateX.setValue(targetX);
       isInitialized.current = true;
       prevIndex.current = activeIndex;
+      Animated.parallel([
+        Animated.timing(pillOpacity, {
+          toValue: 1,
+          duration: 160,
+          useNativeDriver: true,
+        }),
+        ...iconScales.map((scale, i) =>
+          Animated.spring(scale, {
+            toValue: i === activeIndex ? 1.05 : 0.96,
+            stiffness: 280,
+            damping: 20,
+            useNativeDriver: true,
+          }),
+        ),
+      ]).start();
       return;
     }
 
@@ -245,8 +283,10 @@ export default function BottomNav() {
     ]).start();
   }, [
     activeIndex,
+    hasActiveTab,
     containerWidth,
     translateX,
+    pillOpacity,
     pillScaleX,
     pillScaleY,
     iconScales,
@@ -267,6 +307,7 @@ export default function BottomNav() {
             style={[
               styles.slidingPill,
               {
+                opacity: pillOpacity,
                 transform: [
                   { translateX },
                   { scaleX: pillScaleX },

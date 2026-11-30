@@ -1,6 +1,6 @@
 import React from "react";
 import { View, Text, StyleSheet, Pressable } from "react-native";
-import { usePathname, useRouter } from "expo-router";
+import { Href, usePathname, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Circle, Path } from "react-native-svg";
 
@@ -8,6 +8,7 @@ interface HeaderBarProps {
   title: string;
   subtitle?: string;
   coins?: number;
+  showProfileButton?: boolean;
   onCoinsPress?: () => void;
   onProfilePress?: () => void;
 }
@@ -50,6 +51,7 @@ export default function HeaderBar({
   title,
   subtitle,
   coins = 233,
+  showProfileButton = true,
   onCoinsPress,
   onProfilePress,
 }: HeaderBarProps) {
@@ -76,7 +78,7 @@ export default function HeaderBar({
     }
 
     if (pathname !== "/profile") {
-      router.push("/profile");
+      router.navigate("/(main)/profile" as Href);
     }
   };
 
@@ -102,17 +104,19 @@ export default function HeaderBar({
           <Text style={styles.coinText}>{coins}</Text>
         </Pressable>
 
-        <Pressable
-          onPress={handleProfilePress}
-          accessibilityRole="button"
-          accessibilityLabel="Open profile"
-          style={({ pressed }) => [
-            styles.profileBtn,
-            pressed && styles.pressed,
-          ]}
-        >
-          <ProfileIcon />
-        </Pressable>
+        {showProfileButton && (
+          <Pressable
+            onPress={handleProfilePress}
+            accessibilityRole="button"
+            accessibilityLabel="Open profile"
+            style={({ pressed }) => [
+              styles.profileBtn,
+              pressed && styles.pressed,
+            ]}
+          >
+            <ProfileIcon />
+          </Pressable>
+        )}
       </View>
     </View>
   );

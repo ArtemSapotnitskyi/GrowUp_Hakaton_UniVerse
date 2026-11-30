@@ -9,6 +9,7 @@ export default function MainLayout() {
       <Tabs.Screen name="map" />
       <Tabs.Screen name="event" />
       <Tabs.Screen name="shop" />
+      <Tabs.Screen name="profile" />
     </Tabs>
   );
 }
