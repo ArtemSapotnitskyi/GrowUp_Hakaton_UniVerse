@@ -43,5 +43,5 @@ export interface QuestCardProps {
   quest: QuestCardData;
   leaderboard: LeaderboardPreviewData;
   onActionPress: (questId: string) => void;
-  onLeaderboardPress: () => void;
+  onLeaderboardPress?: () => void;
 }

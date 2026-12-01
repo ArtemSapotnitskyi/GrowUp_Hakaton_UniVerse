@@ -43,6 +43,10 @@ export default function HomeScreen() {
     });
   };
 
+  const handleLeaderboardPress = () => {
+    router.navigate("/(main)/leaderboard");
+  };
+
   const handleOpenAssistant = (prompt: string) => {
     router.push({
       pathname: "/assistant",
@@ -52,10 +56,6 @@ export default function HomeScreen() {
 
   const handleScanQuest = (questId: string) => {
     console.log("Scan quest:", questId);
-  };
-
-  const handleLeaderboardPress = () => {
-    console.log("Leaderboard pressed");
   };
 
   return (

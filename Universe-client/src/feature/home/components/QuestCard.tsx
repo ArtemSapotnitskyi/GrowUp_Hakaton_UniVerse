@@ -2,6 +2,7 @@ import React from "react";
 import { View, Text, StyleSheet, Pressable } from "react-native";
 import Svg, { Circle, Path, Rect } from "react-native-svg";
 import { QuestCardProps } from "../types";
+import { Href, useRouter } from "expo-router";
 
 const BookIcon = () => (
   <Svg width={28} height={28} viewBox="0 0 24 24" fill="none">
@@ -77,12 +78,23 @@ export default function QuestCard({
   onActionPress,
   onLeaderboardPress,
 }: QuestCardProps) {
+  const router = useRouter();
+
   const safeTotal = Math.max(1, quest.totalSteps);
   const safeCompleted = Math.min(Math.max(0, quest.completedSteps), safeTotal);
   const progressText =
     quest.progressLabel ?? `${safeCompleted} of ${safeTotal} found`;
 
   const formattedLeaderCoins = leaderboard.leaderCoins.toLocaleString("en-US");
+
+  const handleLeaderboardPress = () => {
+    if (onLeaderboardPress) {
+      onLeaderboardPress();
+      return;
+    }
+
+    router.navigate("/(main)/leaderboard" as Href);
+  };
 
   return (
     <View style={styles.card}>
@@ -167,7 +179,7 @@ export default function QuestCard({
         </View>
 
         <Pressable
-          onPress={onLeaderboardPress}
+          onPress={handleLeaderboardPress}
           accessibilityRole="button"
           accessibilityLabel={
             leaderboard.isJoined ? "View leaderboard" : "Join leaderboard"
