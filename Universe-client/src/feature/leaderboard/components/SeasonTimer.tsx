@@ -47,13 +47,13 @@ export default function SeasonTimer({ endDate }: SeasonTimerProps) {
   ];
 
   return (
-    <View style={styles.pill}>
+    <View style={styles.card}>
       <View style={styles.labelGroup}>
-        <ClockIcon color="#003C7D" />
+        <View style={styles.iconCircle}>
+          <ClockIcon color="#003C7D" />
+        </View>
         <Text style={styles.label}>Ends in</Text>
       </View>
-
-      <View style={styles.divider} />
 
       <View style={styles.segments}>
         {segments.map(({ value, unit }) => (
@@ -70,32 +70,42 @@ export default function SeasonTimer({ endDate }: SeasonTimerProps) {
 }
 
 const styles = StyleSheet.create({
-  pill: {
+  card: {
+    marginHorizontal: 16,
     flexDirection: "row",
     alignItems: "center",
-    alignSelf: "center",
-    backgroundColor: "#EBF3FC",
+    justifyContent: "space-between",
+    backgroundColor: "#FFFFFF",
     borderWidth: 1,
-    borderColor: "#D0E5FB",
-    borderRadius: 999,
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    gap: 10,
+    borderColor: "#ECE8E1",
+    borderRadius: 18,
+    paddingVertical: 9,
+    paddingLeft: 10,
+    paddingRight: 11,
+    shadowColor: "#17161A",
+    shadowOpacity: 0.025,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 1,
   },
   labelGroup: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 5,
+    gap: 8,
+  },
+  iconCircle: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: "#EBF3FC",
+    alignItems: "center",
+    justifyContent: "center",
   },
   label: {
-    fontFamily: "Onest_500Medium",
-    fontSize: 13,
-    color: "#003C7D",
-  },
-  divider: {
-    width: 1,
-    height: 14,
-    backgroundColor: "#BFD9F7",
+    fontFamily: "Onest_600SemiBold",
+    fontSize: 13.5,
+    color: "#17161A",
+    letterSpacing: -0.1,
   },
   segments: {
     flexDirection: "row",
@@ -103,10 +113,10 @@ const styles = StyleSheet.create({
     gap: 5,
   },
   chip: {
-    backgroundColor: "#FFFFFF",
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-    borderRadius: 8,
+    backgroundColor: "#EBF3FC",
+    paddingHorizontal: 8,
+    paddingVertical: 4.5,
+    borderRadius: 9,
   },
   value: {
     fontFamily: "Onest_700Bold",

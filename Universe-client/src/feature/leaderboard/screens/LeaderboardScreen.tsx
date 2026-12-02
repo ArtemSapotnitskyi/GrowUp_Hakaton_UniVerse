@@ -6,7 +6,7 @@ import SeasonTimer from "../components/SeasonTimer";
 import LeaderboardPodium from "../components/LeaderboardPodium";
 import LeaderboardRow from "../components/LeaderboardRow";
 import LeaderboardProfileModal from "../components/LeaderboardProfileModal";
-import { BackIcon, EditPencilIcon } from "../components/LeaderboardShared";
+import { BackIcon } from "../components/LeaderboardShared";
 import {
   MOCK_CURRENT_USER_STATS,
   MOCK_LEADERBOARD,
@@ -72,18 +72,7 @@ export default function LeaderboardScreen() {
 
         <Text style={styles.title}>Leaderboard</Text>
 
-        {publicProfile ? (
-          <Pressable
-            onPress={() => setIsModalVisible(true)}
-            accessibilityRole="button"
-            accessibilityLabel="Edit public profile"
-            style={({ pressed }) => [styles.iconBtn, pressed && styles.pressed]}
-          >
-            <EditPencilIcon color="#17161A" size={18} />
-          </Pressable>
-        ) : (
-          <View style={styles.headerSpacer} />
-        )}
+        <View style={styles.headerSpacer} />
       </View>
 
       <ScrollView
@@ -95,17 +84,35 @@ export default function LeaderboardScreen() {
           <SeasonTimer endDate={SEASON_END_DATE} />
         </View>
 
-        <LeaderboardPodium topThree={topThree} />
+        <View style={styles.podiumWrap}>
+          <LeaderboardPodium topThree={topThree} />
+        </View>
 
-        <View style={styles.listSheet}>
-          {restOfList.map((entry) => (
-            <LeaderboardRow key={entry.id} item={entry} />
-          ))}
+        <View style={styles.listSection}>
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle}>All rankings</Text>
+            <View style={styles.countPill}>
+              <Text style={styles.countPillText}>
+                {MOCK_LEADERBOARD.length} students
+              </Text>
+            </View>
+          </View>
+
+          <View style={styles.listStack}>
+            {restOfList.map((entry) => (
+              <LeaderboardRow key={entry.id} item={entry} />
+            ))}
+          </View>
         </View>
       </ScrollView>
 
       {currentUserEntry && (
-        <View style={styles.pinnedFooter}>
+        <View
+          style={[
+            styles.pinnedFooter,
+            { paddingBottom: Math.max(insets.bottom, 12) + 4 },
+          ]}
+        >
           <LeaderboardRow
             item={currentUserEntry}
             highlighted
@@ -134,8 +141,8 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 20,
-    paddingBottom: 10,
+    paddingHorizontal: 16,
+    paddingBottom: 12,
   },
   iconBtn: {
     width: 40,
@@ -146,12 +153,12 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   pressed: {
-    opacity: 0.7,
+    opacity: 0.72,
     transform: [{ scale: 0.96 }],
   },
   title: {
     fontFamily: "Onest_800ExtraBold",
-    fontSize: 26,
+    fontSize: 24,
     letterSpacing: -0.5,
     color: "#17161A",
   },
@@ -163,27 +170,52 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     flexGrow: 1,
+    paddingBottom: 24,
   },
   timerWrap: {
     marginTop: 2,
-    marginBottom: 10,
+    marginBottom: 12,
   },
-  listSheet: {
-    flex: 1,
-    backgroundColor: "#ECE9E2",
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
+  podiumWrap: {
+    marginBottom: 20,
+  },
+  listSection: {
     paddingHorizontal: 16,
-    paddingTop: 18,
-    paddingBottom: 24,
     gap: 10,
+  },
+  sectionHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 4,
+    marginBottom: 2,
+  },
+  sectionTitle: {
+    fontFamily: "Onest_700Bold",
+    fontSize: 16,
+    color: "#17161A",
+    letterSpacing: -0.2,
+  },
+  countPill: {
+    backgroundColor: "#EBF3FC",
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  countPillText: {
+    fontFamily: "Onest_600SemiBold",
+    fontSize: 12,
+    color: "#003C7D",
+    fontVariant: ["tabular-nums"],
+  },
+  listStack: {
+    gap: 9,
   },
   pinnedFooter: {
     backgroundColor: "#F6F5F0",
     paddingHorizontal: 16,
     paddingTop: 10,
-    paddingBottom: 12,
     borderTopWidth: 1,
-    borderTopColor: "#E8E5DF",
+    borderTopColor: "#EAE6DE",
   },
 });

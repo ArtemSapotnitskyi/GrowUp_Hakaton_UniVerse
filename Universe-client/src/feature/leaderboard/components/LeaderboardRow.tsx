@@ -16,24 +16,34 @@ export default function LeaderboardRow({
 }: LeaderboardRowProps) {
   const content = (
     <>
-      <Text
-        style={[styles.rank, highlighted && styles.highlightedText]}
-        numberOfLines={1}
+      {highlighted && (
+        <View pointerEvents="none" style={styles.highlightGlowClip}>
+          <View style={styles.highlightGlow} />
+        </View>
+      )}
+
+      <View
+        style={[styles.rankPill, highlighted && styles.rankPillHighlighted]}
       >
-        {item.rank}
-      </Text>
+        <Text
+          style={[styles.rank, highlighted && styles.rankHighlighted]}
+          numberOfLines={1}
+        >
+          {item.rank}
+        </Text>
+      </View>
 
       <UserAvatar
         avatarUrl={item.avatarUrl}
         userName={item.userName}
-        size={38}
-        borderColor={highlighted ? "rgba(255,255,255,0.45)" : undefined}
-        borderWidth={highlighted ? 1.5 : 0}
+        size={40}
+        borderColor={highlighted ? "rgba(255, 255, 255, 0.42)" : "#F0EDE6"}
+        borderWidth={1.5}
       />
 
       <View style={styles.nameWrap}>
         <Text
-          style={[styles.name, highlighted && styles.highlightedText]}
+          style={[styles.name, highlighted && styles.nameHighlighted]}
           numberOfLines={1}
         >
           {item.userName}
@@ -45,14 +55,22 @@ export default function LeaderboardRow({
         )}
       </View>
 
-      <View style={styles.coinsWrap}>
-        <Text style={[styles.coins, highlighted && styles.highlightedText]}>
-          {item.coins}
-        </Text>
-        <CoinBadgeIcon size={19} />
+      <View style={styles.rightGroup}>
+        <View
+          style={[styles.coinsPill, highlighted && styles.coinsPillHighlighted]}
+        >
+          <CoinBadgeIcon size={16} />
+          <Text
+            style={[styles.coins, highlighted && styles.coinsHighlighted]}
+            numberOfLines={1}
+          >
+            {item.coins}
+          </Text>
+        </View>
+
         {highlighted && onPress && (
           <View style={styles.editBadge}>
-            <EditPencilIcon color="#FFFFFF" size={14} />
+            <EditPencilIcon color="#FFFFFF" size={13} />
           </View>
         )}
       </View>
@@ -89,75 +107,128 @@ const styles = StyleSheet.create({
     alignItems: "center",
     backgroundColor: "#FFFFFF",
     borderRadius: 20,
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    gap: 12,
+    borderWidth: 1,
+    borderColor: "#ECE8E1",
+    paddingVertical: 11,
+    paddingHorizontal: 12,
+    gap: 11,
     shadowColor: "#17161A",
-    shadowOpacity: 0.03,
-    shadowRadius: 6,
+    shadowOpacity: 0.025,
+    shadowRadius: 8,
     shadowOffset: { width: 0, height: 2 },
     elevation: 1,
   },
   highlightedRow: {
     backgroundColor: "#8A1C33",
-    shadowOpacity: 0.14,
-    shadowRadius: 10,
-    elevation: 4,
+    borderColor: "#8A1C33",
+    borderRadius: 22,
+    paddingVertical: 12,
+    shadowColor: "#5C1020",
+    shadowOpacity: 0.24,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 5 },
+    elevation: 5,
+  },
+  highlightGlowClip: {
+    position: "absolute",
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    borderRadius: 22,
+    overflow: "hidden",
+  },
+  highlightGlow: {
+    position: "absolute",
+    top: -36,
+    right: -20,
+    width: 110,
+    height: 110,
+    borderRadius: 55,
+    backgroundColor: "rgba(255, 255, 255, 0.08)",
   },
   pressed: {
-    opacity: 0.88,
+    opacity: 0.9,
     transform: [{ scale: 0.985 }],
   },
+  rankPill: {
+    minWidth: 32,
+    height: 32,
+    paddingHorizontal: 6,
+    borderRadius: 11,
+    backgroundColor: "#F6F5F0",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  rankPillHighlighted: {
+    backgroundColor: "rgba(255, 255, 255, 0.16)",
+  },
   rank: {
-    width: 30,
-    fontFamily: "Onest_800ExtraBold",
-    fontSize: 16,
-    color: "#17161A",
-    textAlign: "center",
+    fontFamily: "Onest_700Bold",
+    fontSize: 13.5,
+    color: "#5F5A55",
     fontVariant: ["tabular-nums"],
+  },
+  rankHighlighted: {
+    color: "#FFFFFF",
   },
   nameWrap: {
     flex: 1,
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
+    gap: 7,
   },
   name: {
     flexShrink: 1,
     fontFamily: "Onest_700Bold",
     fontSize: 15,
-    color: "#6B1B29",
+    color: "#17161A",
+    letterSpacing: -0.2,
+  },
+  nameHighlighted: {
+    color: "#FFFFFF",
   },
   youTag: {
-    backgroundColor: "rgba(255, 255, 255, 0.2)",
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: 6,
+    backgroundColor: "#FFFFFF",
+    paddingHorizontal: 8,
+    paddingVertical: 2.5,
+    borderRadius: 8,
   },
   youTagText: {
     fontFamily: "Onest_700Bold",
     fontSize: 11,
-    color: "#FFFFFF",
+    color: "#8A1C33",
   },
-  coinsWrap: {
+  rightGroup: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
+    gap: 7,
+  },
+  coinsPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#FBF0D4",
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    gap: 5,
+  },
+  coinsPillHighlighted: {
+    backgroundColor: "rgba(255, 255, 255, 0.15)",
   },
   coins: {
     fontFamily: "Onest_700Bold",
-    fontSize: 15,
-    color: "#6B1B29",
+    fontSize: 13.5,
+    color: "#6D4900",
     fontVariant: ["tabular-nums"],
   },
-  highlightedText: {
+  coinsHighlighted: {
     color: "#FFFFFF",
   },
   editBadge: {
-    marginLeft: 4,
-    width: 26,
-    height: 26,
-    borderRadius: 13,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
     backgroundColor: "rgba(255, 255, 255, 0.18)",
     alignItems: "center",
     justifyContent: "center",
