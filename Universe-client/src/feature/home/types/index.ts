@@ -31,6 +31,7 @@ export interface QuestCardData {
   totalSteps: number;
   progressLabel?: string;
   actionLabel: string;
+  claimed?: boolean;
 }
 
 export interface LeaderboardPreviewData {
@@ -43,5 +44,6 @@ export interface QuestCardProps {
   quest: QuestCardData;
   leaderboard: LeaderboardPreviewData;
   onActionPress: (questId: string) => void;
+  onQuestPress?: () => void;
   onLeaderboardPress?: () => void;
 }
