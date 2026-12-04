@@ -22,6 +22,72 @@ namespace Universe.Api.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Universe.Api.Models.Announcements.Announcement", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Department")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("EffectiveTime")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Location")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Subtitle")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("UniversityId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UniversityId", "CreatedAt");
+
+                    b.ToTable("Announcements");
+                });
+
+            modelBuilder.Entity("Universe.Api.Models.Announcements.AnnouncementRead", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AnnouncementId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("ReadAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("UserId", "AnnouncementId");
+
+                    b.HasIndex("AnnouncementId");
+
+                    b.ToTable("AnnouncementReads");
+                });
+
             modelBuilder.Entity("Universe.Api.Models.Economy.CoinTransaction", b =>
                 {
                     b.Property<Guid>("Id")
@@ -206,6 +272,36 @@ namespace Universe.Api.Migrations
                     b.ToTable("Users");
                 });
 
+            modelBuilder.Entity("Universe.Api.Models.Announcements.Announcement", b =>
+                {
+                    b.HasOne("Universe.Api.Models.Universities.University", "University")
+                        .WithMany()
+                        .HasForeignKey("UniversityId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("University");
+                });
+
+            modelBuilder.Entity("Universe.Api.Models.Announcements.AnnouncementRead", b =>
+                {
+                    b.HasOne("Universe.Api.Models.Announcements.Announcement", "Announcement")
+                        .WithMany("Reads")
+                        .HasForeignKey("AnnouncementId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Universe.Api.Models.Users.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Announcement");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("Universe.Api.Models.Economy.CoinTransaction", b =>
                 {
                     b.HasOne("Universe.Api.Models.Users.User", "User")
@@ -235,6 +331,11 @@ namespace Universe.Api.Migrations
                         .HasForeignKey("UniversityId");
 
                     b.Navigation("University");
+                });
+
+            modelBuilder.Entity("Universe.Api.Models.Announcements.Announcement", b =>
+                {
+                    b.Navigation("Reads");
                 });
 
             modelBuilder.Entity("Universe.Api.Models.Universities.University", b =>

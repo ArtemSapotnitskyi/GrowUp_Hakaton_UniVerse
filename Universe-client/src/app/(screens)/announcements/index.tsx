@@ -1,13 +1,5 @@
-import { View, Text, StyleSheet } from "react-native";
+import AnnouncementsScreen from "@/feature/announcements/screens/AnnouncementsScreen";
 
 export default function AnnouncementsRoute() {
-  return (
-    <View style={styles.root}>
-      <Text>All Announcements</Text>
-    </View>
-  );
+  return <AnnouncementsScreen />;
 }
-
-const styles = StyleSheet.create({
-  root: { flex: 1, justifyContent: "center", alignItems: "center" },
-});

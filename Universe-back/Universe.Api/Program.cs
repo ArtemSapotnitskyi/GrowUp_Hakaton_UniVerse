@@ -32,6 +32,7 @@ builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<ICoinService, CoinService>();
 
 // Feature services (add team services below)
+builder.Services.AddScoped<IAnnouncementService, AnnouncementService>();
 
 // JWT authentication
 var jwtKey = builder.Configuration["Jwt:Key"]

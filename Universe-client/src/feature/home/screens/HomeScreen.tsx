@@ -1,6 +1,6 @@
-import { useMemo, useState } from "react";
-import { View, ScrollView, StyleSheet } from "react-native";
-import { useRouter } from "expo-router";
+import { useCallback, useMemo, useState } from "react";
+import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import { useFocusEffect, useRouter } from "expo-router";
 import HeaderBar from "@/components/ui/HeaderBar/HeaderBar";
 import ActiveLessonCard from "@/feature/schedule/components/ActiveLessonCard";
 import Announcement from "@/feature/home/components/Announcement";
@@ -15,6 +15,9 @@ import {
   organizeDaySchedule,
   toDateKey,
 } from "@/feature/schedule/utils/lessonHelpers";
+import { announcementsService } from "@/services/announcements.service";
+import { authService } from "@/services/auth.service";
+import { userStorage } from "@/services/storage/userStorage";
 import { useActiveScreenClock } from "@/shared/hooks/useActiveScreenClock";
 import {
   ACTIVE_QUEST_SEED,
@@ -22,17 +25,70 @@ import {
   ASSISTANT_SUGGESTIONS_SEED,
   LEADERBOARD_PREVIEW_SEED,
 } from "../data/seed";
-import { QuestCardData } from "../types";
+import { AnnouncementItem, QuestCardData } from "../types";
 
 export default function HomeScreen() {
   const router = useRouter();
   const { now, isScreenActive } = useActiveScreenClock(true);
-  const latestAnnouncement = ANNOUNCEMENTS_SEED[0];
 
   const [coins, setCoins] = useState(233);
+  const [latestAnnouncement, setLatestAnnouncement] =
+    useState<AnnouncementItem | null>(ANNOUNCEMENTS_SEED[0] ?? null);
   const [activeQuest, setActiveQuest] =
     useState<QuestCardData>(ACTIVE_QUEST_SEED);
   const [isScannerVisible, setIsScannerVisible] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  const syncHomeData = useCallback(async (isActiveCheck?: () => boolean) => {
+    const canUpdate = () => (isActiveCheck ? isActiveCheck() : true);
+
+    const cachedUser = await userStorage.getUser();
+    if (canUpdate() && cachedUser) {
+      setCoins(cachedUser.coinsBalance);
+    }
+
+    const [profileRes, announcementRes] = await Promise.allSettled([
+      authService.getMe(),
+      announcementsService.getLatest(),
+    ]);
+
+    if (!canUpdate()) return;
+
+    if (profileRes.status === "fulfilled") {
+      setCoins(profileRes.value.coinsBalance);
+    }
+
+    if (announcementRes.status === "fulfilled") {
+      setLatestAnnouncement(
+        announcementRes.value
+          ? {
+              id: announcementRes.value.id,
+              title: announcementRes.value.title,
+              subtitle: announcementRes.value.subtitle,
+            }
+          : null,
+      );
+    }
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      syncHomeData(() => active);
+      return () => {
+        active = false;
+      };
+    }, [syncHomeData]),
+  );
+
+  const handleRefresh = async () => {
+    setIsRefreshing(true);
+    try {
+      await syncHomeData();
+    } finally {
+      setIsRefreshing(false);
+    }
+  };
 
   const featuredLesson = useMemo(() => {
     const todayKey = toDateKey(now);
@@ -122,6 +178,13 @@ export default function HomeScreen() {
         contentContainerStyle={style.content}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefreshing}
+            onRefresh={handleRefresh}
+            tintColor="#003C7D"
+          />
+        }
       >
         {featuredLesson && (
           <ActiveLessonCard

@@ -3,9 +3,19 @@ import { View, StyleSheet, Image, Text, TouchableOpacity } from "react-native";
 import Input from "@/components/ui/Input/Input";
 import { AtSign, KeyRound, Eye, EyeOff } from "lucide-react-native";
 
-export default function LoginCard() {
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+interface LoginCardProps {
+  login: string;
+  password: string;
+  onChangeLogin: (value: string) => void;
+  onChangePassword: (value: string) => void;
+}
+
+export default function LoginCard({
+  login,
+  password,
+  onChangeLogin,
+  onChangePassword,
+}: LoginCardProps) {
   const [isPasswordVisible, setIsPasswordVisible] = useState(false);
 
   return (
@@ -43,8 +53,8 @@ export default function LoginCard() {
             </TouchableOpacity>
             <Input
               placeholder="Enter your email"
-              value={email}
-              onChangeText={setEmail}
+              value={login}
+              onChangeText={onChangeLogin}
               keyboardType="email-address"
               autoCapitalize="none"
               autoCorrect={false}
@@ -60,7 +70,7 @@ export default function LoginCard() {
             <Input
               placeholder="Enter your password"
               value={password}
-              onChangeText={setPassword}
+              onChangeText={onChangePassword}
               secureTextEntry={!isPasswordVisible}
               autoCapitalize="none"
               autoCorrect={false}
