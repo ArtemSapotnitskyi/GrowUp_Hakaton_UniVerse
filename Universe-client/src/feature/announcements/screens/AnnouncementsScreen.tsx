@@ -1,10 +1,18 @@
-import React, { useMemo, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { useRouter } from "expo-router";
+import React, { useCallback, useMemo, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { useFocusEffect, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import Svg, { Path } from "react-native-svg";
-import { CAMPUS_ANNOUNCEMENTS_SEED } from "../data/seed";
+import { announcementsService } from "@/services/announcements.service";
 import AnnouncementDetailModal from "../components/AnnouncementDetailModal";
 import {
   AnnouncementCategory,
@@ -83,12 +91,58 @@ const TABS: { key: AnnouncementFilterTab; label: string }[] = [
 export default function AnnouncementsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const hasLoadedRef = useRef(false);
 
   const [activeTab, setActiveTab] = useState<AnnouncementFilterTab>("all");
-  const [announcements, setAnnouncements] = useState<CampusAnnouncement[]>(
-    CAMPUS_ANNOUNCEMENTS_SEED,
-  );
+  const [announcements, setAnnouncements] = useState<CampusAnnouncement[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadAnnouncements = useCallback(
+    async (options?: { showSpinner?: boolean; isActive?: () => boolean }) => {
+      const canUpdate = () => (options?.isActive ? options.isActive() : true);
+
+      if (options?.showSpinner) setIsLoading(true);
+      setError(null);
+
+      try {
+        const data = await announcementsService.getAll("all");
+        if (!canUpdate()) return;
+        setAnnouncements(data.items);
+        hasLoadedRef.current = true;
+      } catch (err) {
+        console.warn("Failed to load announcements:", err);
+        if (!canUpdate()) return;
+        setError("Couldn't load campus news. Pull down or tap retry.");
+      } finally {
+        if (!canUpdate()) return;
+        setIsLoading(false);
+        setIsRefreshing(false);
+      }
+    },
+    [],
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      loadAnnouncements({
+        showSpinner: !hasLoadedRef.current,
+        isActive: () => active,
+      });
+
+      return () => {
+        active = false;
+      };
+    }, [loadAnnouncements]),
+  );
+
+  const handleRefresh = () => {
+    setIsRefreshing(true);
+    loadAnnouncements();
+  };
 
   const selectedAnnouncement = useMemo(
     () => announcements.find((item) => item.id === selectedId) ?? null,
@@ -112,15 +166,24 @@ export default function AnnouncementsScreen() {
 
   const handleOpenAnnouncement = (item: CampusAnnouncement) => {
     setSelectedId(item.id);
+
     if (item.isUnread) {
       setAnnouncements((prev) =>
         prev.map((a) => (a.id === item.id ? { ...a, isUnread: false } : a)),
       );
+
+      announcementsService.markAsRead(item.id).catch((err) => {
+        console.warn("Failed to mark announcement as read:", err);
+      });
     }
   };
 
   const handleMarkAllRead = () => {
     setAnnouncements((prev) => prev.map((a) => ({ ...a, isUnread: false })));
+
+    announcementsService.markAllAsRead().catch((err) => {
+      console.warn("Failed to mark all announcements as read:", err);
+    });
   };
 
   const handleOpenMap = (location: string) => {
@@ -196,11 +259,38 @@ export default function AnnouncementsScreen() {
           { paddingBottom: Math.max(insets.bottom, 20) + 16 },
         ]}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefreshing}
+            onRefresh={handleRefresh}
+            tintColor="#003C7D"
+          />
+        }
       >
-        {filteredItems.length > 0 ? (
+        {isLoading ? (
+          <View style={styles.emptyCard}>
+            <ActivityIndicator size="small" color="#003C7D" />
+            <Text style={styles.emptySubtitle}>Loading campus news...</Text>
+          </View>
+        ) : error ? (
+          <View style={styles.emptyCard}>
+            <Text style={styles.emptyTitle}>Connection issue</Text>
+            <Text style={styles.emptySubtitle}>{error}</Text>
+            <Pressable
+              onPress={() => loadAnnouncements({ showSpinner: true })}
+              accessibilityRole="button"
+              style={({ pressed }) => [
+                styles.retryBtn,
+                pressed && styles.pressed,
+              ]}
+            >
+              <Text style={styles.retryBtnText}>Retry</Text>
+            </Pressable>
+          </View>
+        ) : filteredItems.length > 0 ? (
           <View style={styles.listStack}>
             {filteredItems.map((item) => {
-              const meta = CATEGORY_META[item.category];
+              const meta = CATEGORY_META[item.category] ?? CATEGORY_META.campus;
 
               return (
                 <Pressable
@@ -222,7 +312,7 @@ export default function AnnouncementsScreen() {
                         <MegaphoneIcon color={meta.color} />
                       ) : (
                         <Feather
-                          name={meta.icon!}
+                          name={meta.icon ?? "bell"}
                           size={20}
                           color={meta.color}
                         />
@@ -383,7 +473,6 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     backgroundColor: "#003C7D",
   },
-
   scroll: {
     flex: 1,
   },
@@ -515,6 +604,20 @@ const styles = StyleSheet.create({
     lineHeight: 19,
     color: "#6B665F",
     textAlign: "center",
+  },
+  retryBtn: {
+    marginTop: 8,
+    backgroundColor: "#003C7D",
+    paddingHorizontal: 20,
+    height: 40,
+    borderRadius: 13,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  retryBtnText: {
+    fontFamily: "Onest_700Bold",
+    fontSize: 14,
+    color: "#FFFFFF",
   },
   pressed: {
     opacity: 0.78,

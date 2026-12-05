@@ -21,7 +21,6 @@ import { userStorage } from "@/services/storage/userStorage";
 import { useActiveScreenClock } from "@/shared/hooks/useActiveScreenClock";
 import {
   ACTIVE_QUEST_SEED,
-  ANNOUNCEMENTS_SEED,
   ASSISTANT_SUGGESTIONS_SEED,
   LEADERBOARD_PREVIEW_SEED,
 } from "../data/seed";
@@ -33,7 +32,7 @@ export default function HomeScreen() {
 
   const [coins, setCoins] = useState(233);
   const [latestAnnouncement, setLatestAnnouncement] =
-    useState<AnnouncementItem | null>(ANNOUNCEMENTS_SEED[0] ?? null);
+    useState<AnnouncementItem | null>(null);
   const [activeQuest, setActiveQuest] =
     useState<QuestCardData>(ACTIVE_QUEST_SEED);
   const [isScannerVisible, setIsScannerVisible] = useState(false);
