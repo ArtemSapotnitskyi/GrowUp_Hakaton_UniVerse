@@ -1,5 +1,11 @@
 import { useCallback, useMemo, useState } from "react";
-import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import {
+  Alert,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  View,
+} from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import HeaderBar from "@/components/ui/HeaderBar/HeaderBar";
 import ActiveLessonCard from "@/feature/schedule/components/ActiveLessonCard";
@@ -17,10 +23,10 @@ import {
 } from "@/feature/schedule/utils/lessonHelpers";
 import { announcementsService } from "@/services/announcements.service";
 import { authService } from "@/services/auth.service";
+import { getQuestErrorMessage, questsService } from "@/services/quests.service";
 import { userStorage } from "@/services/storage/userStorage";
 import { useActiveScreenClock } from "@/shared/hooks/useActiveScreenClock";
 import {
-  ACTIVE_QUEST_SEED,
   ASSISTANT_SUGGESTIONS_SEED,
   LEADERBOARD_PREVIEW_SEED,
 } from "../data/seed";
@@ -30,11 +36,11 @@ export default function HomeScreen() {
   const router = useRouter();
   const { now, isScreenActive } = useActiveScreenClock(true);
 
-  const [coins, setCoins] = useState(233);
+  const [coins, setCoins] = useState(0);
   const [latestAnnouncement, setLatestAnnouncement] =
     useState<AnnouncementItem | null>(null);
-  const [activeQuest, setActiveQuest] =
-    useState<QuestCardData>(ACTIVE_QUEST_SEED);
+  const [featuredQuest, setFeaturedQuest] = useState<QuestItem | null>(null);
+  const [isQuestBusy, setIsQuestBusy] = useState(false);
   const [isScannerVisible, setIsScannerVisible] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
@@ -46,9 +52,10 @@ export default function HomeScreen() {
       setCoins(cachedUser.coinsBalance);
     }
 
-    const [profileRes, announcementRes] = await Promise.allSettled([
+    const [profileRes, announcementRes, questRes] = await Promise.allSettled([
       authService.getMe(),
       announcementsService.getLatest(),
+      questsService.getFeatured(),
     ]);
 
     if (!canUpdate()) return;
@@ -67,6 +74,10 @@ export default function HomeScreen() {
             }
           : null,
       );
+    }
+
+    if (questRes.status === "fulfilled") {
+      setFeaturedQuest(questRes.value);
     }
   }, []);
 
@@ -95,29 +106,24 @@ export default function HomeScreen() {
     return organizeDaySchedule(todayLessons, now, true).featured;
   }, [now]);
 
-  const scannerQuest = useMemo<QuestItem>(() => {
-    const total = Math.max(1, activeQuest.totalSteps);
-    const completed = Math.min(Math.max(0, activeQuest.completedSteps), total);
+  const activeQuestCard = useMemo<QuestCardData | null>(() => {
+    if (!featuredQuest) return null;
+
+    const completedSteps = featuredQuest.steps.filter(
+      (s) => s.completed,
+    ).length;
 
     return {
-      id: activeQuest.id,
-      title: activeQuest.title,
-      description: activeQuest.description,
-      category: "library",
-      actionType: "qr",
-      actionLabel: activeQuest.actionLabel,
-      rewardCoins: activeQuest.rewardCoins,
-      deadlineLabel: "Active quest",
-      locationLabel: "Main Library",
-      claimed: activeQuest.claimed,
-      steps: Array.from({ length: total }, (_, index) => ({
-        id: `${activeQuest.id}-step-${index + 1}`,
-        label: `Marked book #${index + 1}`,
-        locationHint: activeQuest.description,
-        completed: index < completed,
-      })),
+      id: featuredQuest.id,
+      title: featuredQuest.title,
+      description: featuredQuest.description,
+      completedSteps,
+      totalSteps: featuredQuest.steps.length,
+      rewardCoins: featuredQuest.rewardCoins,
+      actionLabel: featuredQuest.actionLabel,
+      claimed: featuredQuest.claimed,
     };
-  }, [activeQuest]);
+  }, [featuredQuest]);
 
   const handleCheckIn = (lesson: LessonItem) => {
     console.log("Check in:", lesson.id);
@@ -145,28 +151,65 @@ export default function HomeScreen() {
     });
   };
 
-  const handleQuestAction = () => {
-    if (activeQuest.claimed) return;
+  const handleQuestAction = async () => {
+    if (!featuredQuest || featuredQuest.claimed || isQuestBusy) return;
 
-    if (activeQuest.completedSteps >= activeQuest.totalSteps) {
-      setCoins((prev) => prev + activeQuest.rewardCoins);
-      setActiveQuest((prev) => ({ ...prev, claimed: true }));
+    const allDone = featuredQuest.steps.every((s) => s.completed);
+    if (allDone) {
+      setIsQuestBusy(true);
+      try {
+        const res = await questsService.claimReward(featuredQuest.id);
+        setCoins(res.newCoinsBalance);
+        setFeaturedQuest(res.quest);
+      } catch (err) {
+        Alert.alert("Could not claim reward", getQuestErrorMessage(err));
+      } finally {
+        setIsQuestBusy(false);
+      }
       return;
     }
 
-    setIsScannerVisible(true);
+    if (featuredQuest.actionType === "qr") {
+      setIsScannerVisible(true);
+      return;
+    }
+
+    setIsQuestBusy(true);
+    try {
+      const nextStep = featuredQuest.steps.find((s) => !s.completed);
+      const updated = await questsService.completeStep(
+        featuredQuest.id,
+        nextStep ? { stepId: nextStep.id } : undefined,
+      );
+      setFeaturedQuest(updated);
+    } catch (err) {
+      Alert.alert("Could not update quest", getQuestErrorMessage(err));
+    } finally {
+      setIsQuestBusy(false);
+    }
   };
 
-  const handleScanSuccess = () => {
-    setActiveQuest((prev) => {
-      const nextCompleted = Math.min(prev.totalSteps, prev.completedSteps + 1);
-      return {
-        ...prev,
-        completedSteps: nextCompleted,
-        progressLabel: undefined,
-      };
-    });
+  const handleScanSuccess = async (questId: string, code: string) => {
     setIsScannerVisible(false);
+    if (isQuestBusy) return;
+
+    setIsQuestBusy(true);
+    try {
+      const nextStep = featuredQuest?.steps.find((s) => !s.completed);
+      const updated = await questsService.completeStep(
+        questId,
+        code
+          ? { qrCode: code }
+          : nextStep
+            ? { stepId: nextStep.id }
+            : undefined,
+      );
+      setFeaturedQuest(updated);
+    } catch (err) {
+      Alert.alert("Could not verify QR", getQuestErrorMessage(err));
+    } finally {
+      setIsQuestBusy(false);
+    }
   };
 
   return (
@@ -207,18 +250,20 @@ export default function HomeScreen() {
           suggestions={ASSISTANT_SUGGESTIONS_SEED}
           onSubmit={handleOpenAssistant}
         />
-        <QuestCard
-          quest={activeQuest}
-          leaderboard={LEADERBOARD_PREVIEW_SEED}
-          onActionPress={handleQuestAction}
-          onQuestPress={handleQuestPress}
-          onLeaderboardPress={handleLeaderboardPress}
-        />
+        {activeQuestCard && (
+          <QuestCard
+            quest={activeQuestCard}
+            leaderboard={LEADERBOARD_PREVIEW_SEED}
+            onActionPress={handleQuestAction}
+            onQuestPress={handleQuestPress}
+            onLeaderboardPress={handleLeaderboardPress}
+          />
+        )}
       </ScrollView>
 
       <QrScannerModal
         visible={isScannerVisible}
-        quest={scannerQuest}
+        quest={featuredQuest}
         onScanSuccess={handleScanSuccess}
         onClose={() => setIsScannerVisible(false)}
       />

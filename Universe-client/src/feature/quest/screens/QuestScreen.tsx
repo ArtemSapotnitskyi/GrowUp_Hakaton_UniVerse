@@ -1,153 +1,21 @@
-import React, { useMemo, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { useRouter } from "expo-router";
+import React, { useCallback, useMemo, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { useFocusEffect, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Circle, Path, Rect } from "react-native-svg";
+import { getQuestErrorMessage, questsService } from "@/services/quests.service";
+import { userStorage } from "@/services/storage/userStorage";
 import QrScannerModal from "../components/QrScannerModal";
 import { QuestCategory, QuestItem, QuestTab } from "../types/index";
-
-const INITIAL_QUESTS: QuestItem[] = [
-  {
-    id: "q-library-hunt",
-    title: "Library Treasure Hunt",
-    description:
-      "Find and scan 3 marked books hidden across the reading halls.",
-    category: "library",
-    actionType: "qr",
-    actionLabel: "Scan book",
-    rewardCoins: 25,
-    deadlineLabel: "Ends Friday",
-    locationLabel: "Main Library · Floors 1–3",
-    steps: [
-      {
-        id: "s1",
-        label: "Classic Literature Shelf",
-        locationHint: "Floor 1 · Quiet Zone A",
-        completed: true,
-      },
-      {
-        id: "s2",
-        label: "Applied Mathematics Rack",
-        locationHint: "Floor 2 · Desk Row 4",
-        completed: true,
-      },
-      {
-        id: "s3",
-        label: "Architecture Archive",
-        locationHint: "Floor 3 · North Window",
-        completed: false,
-      },
-    ],
-  },
-  {
-    id: "q-campus-tour",
-    title: "Campus Explorer",
-    description: "Scan QR plaques at three key student hubs around the campus.",
-    category: "campus",
-    actionType: "qr",
-    actionLabel: "Scan spot",
-    rewardCoins: 15,
-    deadlineLabel: "3 days left",
-    locationLabel: "Buildings A, B & BD",
-    steps: [
-      {
-        id: "c1",
-        label: "Innovation Lab Entrance",
-        locationHint: "Building BD · Room 102",
-        completed: true,
-      },
-      {
-        id: "c2",
-        label: "Student Union Lounge",
-        locationHint: "Building A · Ground Floor",
-        completed: false,
-      },
-      {
-        id: "c3",
-        label: "Botanical Courtyard Bench",
-        locationHint: "Central Square · East Gate",
-        completed: false,
-      },
-    ],
-  },
-  {
-    id: "q-morning-checkin",
-    title: "Early Bird Check-in",
-    description:
-      "Check in to your morning lecture before 08:30 to keep your streak.",
-    category: "study",
-    actionType: "checkin",
-    actionLabel: "Check in",
-    rewardCoins: 10,
-    deadlineLabel: "Daily · Resets 00:00",
-    locationLabel: "Aud. 310, Building BD",
-    isDaily: true,
-    steps: [
-      {
-        id: "d1",
-        label: "Verify lecture attendance",
-        locationHint: "Aud. 310 · Any morning class",
-        completed: false,
-      },
-    ],
-  },
-  {
-    id: "q-coffee-buddy",
-    title: "Study Buddy Meet",
-    description:
-      "Meet a peer from another faculty at the campus café and scan together.",
-    category: "social",
-    actionType: "qr",
-    actionLabel: "Scan peer",
-    rewardCoins: 20,
-    deadlineLabel: "Daily · Resets 00:00",
-    locationLabel: "Campus Coffee Bar",
-    isDaily: true,
-    steps: [
-      {
-        id: "m1",
-        label: "Scan peer QR code",
-        locationHint: "Building C · Atrium Café",
-        completed: true,
-      },
-      {
-        id: "m2",
-        label: "Confirm group study session",
-        locationHint: "Any co-working table",
-        completed: true,
-      },
-    ],
-  },
-  {
-    id: "q-orientation-done",
-    title: "First Week Orientation",
-    description:
-      "Visit the Deanery office and activate your digital student pass.",
-    category: "campus",
-    actionType: "checkin",
-    actionLabel: "Done",
-    rewardCoins: 30,
-    deadlineLabel: "Completed",
-    locationLabel: "Main Building · Deanery",
-    claimed: true,
-    steps: [
-      {
-        id: "o1",
-        label: "Activate student ID",
-        locationHint: "Deanery Desk 2",
-        completed: true,
-      },
-      {
-        id: "o2",
-        label: "Connect to Campus Wi-Fi",
-        locationHint: "Anywhere on campus",
-        completed: true,
-      },
-    ],
-  },
-];
-
-/* --- Inline SVG Icons --- */
 
 const BackIcon = () => (
   <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
@@ -345,48 +213,124 @@ function CategoryIcon({ category }: { category: QuestCategory }) {
 export default function QuestScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const hasLoadedRef = useRef(false);
 
   const [activeTab, setActiveTab] = useState<QuestTab>("active");
-  const [coins, setCoins] = useState(233);
-  const [quests, setQuests] = useState<QuestItem[]>(INITIAL_QUESTS);
+  const [coins, setCoins] = useState(0);
+  const [quests, setQuests] = useState<QuestItem[]>([]);
   const [scannerQuestId, setScannerQuestId] = useState<string | null>(null);
+  const [busyQuestId, setBusyQuestId] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadQuests = useCallback(
+    async (options?: { showSpinner?: boolean; isActive?: () => boolean }) => {
+      const canUpdate = () => (options?.isActive ? options.isActive() : true);
+
+      if (options?.showSpinner) setIsLoading(true);
+      setError(null);
+
+      try {
+        const cachedUser = await userStorage.getUser();
+        if (canUpdate() && cachedUser) {
+          setCoins(cachedUser.coinsBalance);
+        }
+
+        const data = await questsService.getAll();
+        if (!canUpdate()) return;
+
+        setQuests(data.items);
+        setCoins(data.coinsBalance);
+        hasLoadedRef.current = true;
+      } catch (err) {
+        console.warn("Failed to load quests:", err);
+        if (!canUpdate()) return;
+        setError("Couldn't load quests. Pull down or tap retry.");
+      } finally {
+        if (!canUpdate()) return;
+        setIsLoading(false);
+        setIsRefreshing(false);
+      }
+    },
+    [],
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      loadQuests({
+        showSpinner: !hasLoadedRef.current,
+        isActive: () => active,
+      });
+
+      return () => {
+        active = false;
+      };
+    }, [loadQuests]),
+  );
+
+  const handleRefresh = () => {
+    setIsRefreshing(true);
+    loadQuests();
+  };
 
   const scannerQuest = useMemo(
     () => quests.find((q) => q.id === scannerQuestId) ?? null,
     [quests, scannerQuestId],
   );
 
-  const completeNextStep = (questId: string) => {
-    setQuests((prev) =>
-      prev.map((q) => {
-        if (q.id !== questId) return q;
-        const firstPendingIdx = q.steps.findIndex((s) => !s.completed);
-        if (firstPendingIdx === -1) return q;
-
-        const updatedSteps = q.steps.map((step, idx) =>
-          idx === firstPendingIdx ? { ...step, completed: true } : step,
-        );
-        return { ...q, steps: updatedSteps };
-      }),
-    );
+  const replaceQuest = (updated: QuestItem) => {
+    setQuests((prev) => prev.map((q) => (q.id === updated.id ? updated : q)));
   };
 
-  const handleScanSuccess = (questId: string) => {
-    completeNextStep(questId);
+  const submitStepCompletion = async (
+    questId: string,
+    payload?: { stepId?: string; qrCode?: string },
+  ) => {
+    if (busyQuestId) return;
+    setBusyQuestId(questId);
+
+    try {
+      const updated = await questsService.completeStep(questId, payload);
+      replaceQuest(updated);
+    } catch (err) {
+      Alert.alert("Could not update quest", getQuestErrorMessage(err));
+    } finally {
+      setBusyQuestId(null);
+    }
+  };
+
+  const handleScanSuccess = async (questId: string, code: string) => {
     setScannerQuestId(null);
+    const target = quests.find((q) => q.id === questId);
+    const nextStep = target?.steps.find((s) => !s.completed);
+
+    await submitStepCompletion(
+      questId,
+      code ? { qrCode: code } : nextStep ? { stepId: nextStep.id } : undefined,
+    );
   };
 
-  const handleClaimReward = (questId: string) => {
+  const handleClaimReward = async (questId: string) => {
     const target = quests.find((q) => q.id === questId);
-    if (!target || target.claimed) return;
+    if (!target || target.claimed || busyQuestId) return;
 
-    setCoins((prev) => prev + target.rewardCoins);
-    setQuests((prev) =>
-      prev.map((q) => (q.id === questId ? { ...q, claimed: true } : q)),
-    );
+    setBusyQuestId(questId);
+    try {
+      const res = await questsService.claimReward(questId);
+      setCoins(res.newCoinsBalance);
+      replaceQuest(res.quest);
+    } catch (err) {
+      Alert.alert("Could not claim reward", getQuestErrorMessage(err));
+    } finally {
+      setBusyQuestId(null);
+    }
   };
 
   const handleQuestAction = (quest: QuestItem) => {
+    if (busyQuestId) return;
+
     const allDone = quest.steps.every((s) => s.completed);
     if (allDone) {
       if (!quest.claimed) handleClaimReward(quest.id);
@@ -396,7 +340,11 @@ export default function QuestScreen() {
     if (quest.actionType === "qr") {
       setScannerQuestId(quest.id);
     } else {
-      completeNextStep(quest.id);
+      const nextStep = quest.steps.find((s) => !s.completed);
+      submitStepCompletion(
+        quest.id,
+        nextStep ? { stepId: nextStep.id } : undefined,
+      );
     }
   };
 
@@ -426,11 +374,12 @@ export default function QuestScreen() {
   ];
 
   const renderQuestCard = (quest: QuestItem) => {
-    const meta = CATEGORY_META[quest.category];
+    const meta = CATEGORY_META[quest.category] ?? CATEGORY_META.campus;
     const done = quest.steps.filter((s) => s.completed).length;
     const total = quest.steps.length;
     const isReadyToClaim = done === total && !quest.claimed;
     const isClaimed = Boolean(quest.claimed);
+    const isBusy = busyQuestId === quest.id;
     const nextStep = quest.steps.find((s) => !s.completed);
 
     return (
@@ -502,23 +451,25 @@ export default function QuestScreen() {
           ) : isReadyToClaim ? (
             <Pressable
               onPress={() => handleClaimReward(quest.id)}
+              disabled={isBusy}
               accessibilityRole="button"
               style={({ pressed }) => [
                 styles.claimBtn,
-                pressed && styles.pressed,
+                (pressed || isBusy) && styles.pressed,
               ]}
             >
               <Text style={styles.claimBtnText}>
-                Claim +{quest.rewardCoins}
+                {isBusy ? "Claiming..." : `Claim +${quest.rewardCoins}`}
               </Text>
             </Pressable>
           ) : (
             <Pressable
               onPress={() => handleQuestAction(quest)}
+              disabled={isBusy}
               accessibilityRole="button"
               style={({ pressed }) => [
                 quest.actionType === "qr" ? styles.scanBtn : styles.navyBtn,
-                pressed && styles.pressed,
+                (pressed || isBusy) && styles.pressed,
               ]}
             >
               {quest.actionType === "qr" && (
@@ -531,7 +482,7 @@ export default function QuestScreen() {
                     : styles.navyBtnText
                 }
               >
-                {quest.actionLabel}
+                {isBusy ? "Saving..." : quest.actionLabel}
               </Text>
             </Pressable>
           )}
@@ -593,8 +544,35 @@ export default function QuestScreen() {
           { paddingBottom: Math.max(insets.bottom, 20) + 16 },
         ]}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefreshing}
+            onRefresh={handleRefresh}
+            tintColor="#003C7D"
+          />
+        }
       >
-        {visibleQuests.length > 0 ? (
+        {isLoading ? (
+          <View style={styles.emptyCard}>
+            <ActivityIndicator size="small" color="#003C7D" />
+            <Text style={styles.emptySubtitle}>Loading campus quests...</Text>
+          </View>
+        ) : error ? (
+          <View style={styles.emptyCard}>
+            <Text style={styles.emptyTitle}>Connection issue</Text>
+            <Text style={styles.emptySubtitle}>{error}</Text>
+            <Pressable
+              onPress={() => loadQuests({ showSpinner: true })}
+              accessibilityRole="button"
+              style={({ pressed }) => [
+                styles.retryBtn,
+                pressed && styles.pressed,
+              ]}
+            >
+              <Text style={styles.retryBtnText}>Retry</Text>
+            </Pressable>
+          </View>
+        ) : visibleQuests.length > 0 ? (
           <View style={styles.listStack}>
             {visibleQuests.map(renderQuestCard)}
           </View>
@@ -890,6 +868,20 @@ const styles = StyleSheet.create({
     lineHeight: 19,
     color: "#6B665F",
     textAlign: "center",
+  },
+  retryBtn: {
+    marginTop: 8,
+    backgroundColor: "#003C7D",
+    paddingHorizontal: 20,
+    height: 40,
+    borderRadius: 13,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  retryBtnText: {
+    fontFamily: "Onest_700Bold",
+    fontSize: 14,
+    color: "#FFFFFF",
   },
   pressed: {
     opacity: 0.8,

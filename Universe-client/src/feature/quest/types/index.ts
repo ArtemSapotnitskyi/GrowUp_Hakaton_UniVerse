@@ -8,6 +8,7 @@ export interface QuestStep {
   id: string;
   label: string;
   locationHint: string;
+  qrCode?: string | null;
   completed: boolean;
 }
 

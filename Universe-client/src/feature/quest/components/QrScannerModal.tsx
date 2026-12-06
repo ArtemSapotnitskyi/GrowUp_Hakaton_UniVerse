@@ -154,11 +154,9 @@ export default function QrScannerModal({
     if (scanState === "success") return;
     setScanState("success");
 
+    const scannedCode = nextStep?.qrCode ?? "";
     setTimeout(() => {
-      onScanSuccess(
-        quest.id,
-        `UNIVERSE_QR_${quest.id.toUpperCase()}_${stepIndex}`,
-      );
+      onScanSuccess(quest.id, scannedCode);
     }, 520);
   };
 
