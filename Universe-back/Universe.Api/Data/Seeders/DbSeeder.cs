@@ -9,5 +9,6 @@ public static class DbSeeder
         await UniversitySeeder.SeedAsync(db);
         await UserSeeder.SeedAsync(db);
         await AnnouncementSeeder.SeedAsync(db);
+        await QuestSeeder.SeedAsync(db);
     }
 }

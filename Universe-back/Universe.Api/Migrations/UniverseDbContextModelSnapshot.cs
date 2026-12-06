@@ -121,6 +121,140 @@ namespace Universe.Api.Migrations
                     b.ToTable("CoinTransactions");
                 });
 
+            modelBuilder.Entity("Universe.Api.Models.Quests.Quest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ActionLabel")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("ActionType")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DeadlineLabel")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsFeatured")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("LocationLabel")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("RewardCoins")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("UniversityId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UniversityId", "IsActive", "SortOrder");
+
+                    b.ToTable("Quests");
+                });
+
+            modelBuilder.Entity("Universe.Api.Models.Quests.QuestStep", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("LocationHint")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("Order")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("QrCode")
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("QuestId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("QuestId", "Order");
+
+                    b.ToTable("QuestSteps");
+                });
+
+            modelBuilder.Entity("Universe.Api.Models.Quests.UserQuestClaim", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("QuestId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("ClaimedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("UserId", "QuestId");
+
+                    b.HasIndex("QuestId");
+
+                    b.ToTable("UserQuestClaims");
+                });
+
+            modelBuilder.Entity("Universe.Api.Models.Quests.UserQuestStepCompletion", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("QuestStepId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CompletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("UserId", "QuestStepId");
+
+                    b.HasIndex("QuestStepId");
+
+                    b.ToTable("UserQuestStepCompletions");
+                });
+
             modelBuilder.Entity("Universe.Api.Models.Universities.University", b =>
                 {
                     b.Property<Guid>("Id")
@@ -313,6 +447,66 @@ namespace Universe.Api.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("Universe.Api.Models.Quests.Quest", b =>
+                {
+                    b.HasOne("Universe.Api.Models.Universities.University", "University")
+                        .WithMany()
+                        .HasForeignKey("UniversityId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("University");
+                });
+
+            modelBuilder.Entity("Universe.Api.Models.Quests.QuestStep", b =>
+                {
+                    b.HasOne("Universe.Api.Models.Quests.Quest", "Quest")
+                        .WithMany("Steps")
+                        .HasForeignKey("QuestId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Quest");
+                });
+
+            modelBuilder.Entity("Universe.Api.Models.Quests.UserQuestClaim", b =>
+                {
+                    b.HasOne("Universe.Api.Models.Quests.Quest", "Quest")
+                        .WithMany("Claims")
+                        .HasForeignKey("QuestId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Universe.Api.Models.Users.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Quest");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Universe.Api.Models.Quests.UserQuestStepCompletion", b =>
+                {
+                    b.HasOne("Universe.Api.Models.Quests.QuestStep", "QuestStep")
+                        .WithMany("Completions")
+                        .HasForeignKey("QuestStepId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Universe.Api.Models.Users.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("QuestStep");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("Universe.Api.Models.Users.RefreshToken", b =>
                 {
                     b.HasOne("Universe.Api.Models.Users.User", "User")
@@ -336,6 +530,18 @@ namespace Universe.Api.Migrations
             modelBuilder.Entity("Universe.Api.Models.Announcements.Announcement", b =>
                 {
                     b.Navigation("Reads");
+                });
+
+            modelBuilder.Entity("Universe.Api.Models.Quests.Quest", b =>
+                {
+                    b.Navigation("Claims");
+
+                    b.Navigation("Steps");
+                });
+
+            modelBuilder.Entity("Universe.Api.Models.Quests.QuestStep", b =>
+                {
+                    b.Navigation("Completions");
                 });
 
             modelBuilder.Entity("Universe.Api.Models.Universities.University", b =>

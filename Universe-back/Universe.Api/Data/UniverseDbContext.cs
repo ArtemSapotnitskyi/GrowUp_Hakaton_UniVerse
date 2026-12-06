@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Universe.Api.Models.Announcements;
 using Universe.Api.Models.Common;
 using Universe.Api.Models.Economy;
+using Universe.Api.Models.Quests;
 using Universe.Api.Models.Universities;
 using Universe.Api.Models.Users;
 
@@ -17,6 +18,10 @@ public partial class UniverseDbContext : DbContext
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<Announcement> Announcements => Set<Announcement>();
     public DbSet<AnnouncementRead> AnnouncementReads => Set<AnnouncementRead>();
+    public DbSet<Quest> Quests => Set<Quest>();
+    public DbSet<QuestStep> QuestSteps => Set<QuestStep>();
+    public DbSet<UserQuestStepCompletion> UserQuestStepCompletions => Set<UserQuestStepCompletion>();
+    public DbSet<UserQuestClaim> UserQuestClaims => Set<UserQuestClaim>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -64,6 +69,59 @@ public partial class UniverseDbContext : DbContext
             entity.HasOne(r => r.Announcement)
                 .WithMany(a => a.Reads)
                 .HasForeignKey(r => r.AnnouncementId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<Quest>(entity =>
+        {
+            entity.Property(q => q.Category).HasConversion<string>();
+            entity.Property(q => q.ActionType).HasConversion<string>();
+
+            entity.HasOne(q => q.University)
+                .WithMany()
+                .HasForeignKey(q => q.UniversityId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasIndex(q => new { q.UniversityId, q.IsActive, q.SortOrder });
+        });
+
+        modelBuilder.Entity<QuestStep>(entity =>
+        {
+            entity.HasOne(s => s.Quest)
+                .WithMany(q => q.Steps)
+                .HasForeignKey(s => s.QuestId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasIndex(s => new { s.QuestId, s.Order });
+        });
+
+        modelBuilder.Entity<UserQuestStepCompletion>(entity =>
+        {
+            entity.HasKey(c => new { c.UserId, c.QuestStepId });
+
+            entity.HasOne(c => c.User)
+                .WithMany()
+                .HasForeignKey(c => c.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(c => c.QuestStep)
+                .WithMany(s => s.Completions)
+                .HasForeignKey(c => c.QuestStepId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<UserQuestClaim>(entity =>
+        {
+            entity.HasKey(c => new { c.UserId, c.QuestId });
+
+            entity.HasOne(c => c.User)
+                .WithMany()
+                .HasForeignKey(c => c.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(c => c.Quest)
+                .WithMany(q => q.Claims)
+                .HasForeignKey(c => c.QuestId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
     }
