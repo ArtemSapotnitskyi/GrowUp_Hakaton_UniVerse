@@ -5,6 +5,7 @@ using Universe.Api.Models.Economy;
 using Universe.Api.Models.Quests;
 using Universe.Api.Models.Universities;
 using Universe.Api.Models.Users;
+using Universe.Api.Models.Schedule;
 
 namespace Universe.Api.Data;
 
@@ -22,6 +23,8 @@ public partial class UniverseDbContext : DbContext
     public DbSet<QuestStep> QuestSteps => Set<QuestStep>();
     public DbSet<UserQuestStepCompletion> UserQuestStepCompletions => Set<UserQuestStepCompletion>();
     public DbSet<UserQuestClaim> UserQuestClaims => Set<UserQuestClaim>();
+    public DbSet<Lesson> Lessons => Set<Lesson>();
+    public DbSet<LessonCheckIn> LessonCheckIns => Set<LessonCheckIn>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -122,6 +125,31 @@ public partial class UniverseDbContext : DbContext
             entity.HasOne(c => c.Quest)
                 .WithMany(q => q.Claims)
                 .HasForeignKey(c => c.QuestId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<Lesson>(entity =>
+{
+    entity.HasOne(l => l.University)
+    .WithMany()
+    .HasForeignKey(l => l.UniversityId)
+    .OnDelete(DeleteBehavior.Cascade);
+
+    entity.HasIndex(l => new { l.UniversityId, l.Date, l.StartTime });
+});
+
+        modelBuilder.Entity<LessonCheckIn>(entity =>
+        {
+            entity.HasKey(c => new { c.UserId, c.LessonId });
+
+            entity.HasOne(c => c.User)
+                .WithMany()
+                .HasForeignKey(c => c.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(c => c.Lesson)
+                .WithMany(l => l.CheckIns)
+                .HasForeignKey(c => c.LessonId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
     }

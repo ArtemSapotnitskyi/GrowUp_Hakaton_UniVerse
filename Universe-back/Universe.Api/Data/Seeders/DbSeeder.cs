@@ -10,5 +10,6 @@ public static class DbSeeder
         await UserSeeder.SeedAsync(db);
         await AnnouncementSeeder.SeedAsync(db);
         await QuestSeeder.SeedAsync(db);
+        await ScheduleSeeder.SeedAsync(db);
     }
 }

@@ -255,6 +255,106 @@ namespace Universe.Api.Migrations
                     b.ToTable("UserQuestStepCompletions");
                 });
 
+            modelBuilder.Entity("Universe.Api.Models.Schedule.Lesson", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AccentColor")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("AllowedRadiusMeters")
+                        .HasColumnType("integer");
+
+                    b.Property<double>("BuildingLatitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<double>("BuildingLongitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<string>("CheckInQrCode")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<TimeOnly>("EndTime")
+                        .HasColumnType("time without time zone");
+
+                    b.Property<string>("Lecturer")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Location")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("RewardCoins")
+                        .HasColumnType("integer");
+
+                    b.Property<TimeOnly>("StartTime")
+                        .HasColumnType("time without time zone");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("UniversityId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UniversityId", "Date", "StartTime");
+
+                    b.ToTable("Lessons");
+                });
+
+            modelBuilder.Entity("Universe.Api.Models.Schedule.LessonCheckIn", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("LessonId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("CoinsAwarded")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<double>("DistanceMeters")
+                        .HasColumnType("double precision");
+
+                    b.Property<DateTime>("GeoVerifiedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<double>("VerifiedLatitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<double>("VerifiedLongitude")
+                        .HasColumnType("double precision");
+
+                    b.HasKey("UserId", "LessonId");
+
+                    b.HasIndex("LessonId");
+
+                    b.ToTable("LessonCheckIns");
+                });
+
             modelBuilder.Entity("Universe.Api.Models.Universities.University", b =>
                 {
                     b.Property<Guid>("Id")
@@ -507,6 +607,36 @@ namespace Universe.Api.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("Universe.Api.Models.Schedule.Lesson", b =>
+                {
+                    b.HasOne("Universe.Api.Models.Universities.University", "University")
+                        .WithMany()
+                        .HasForeignKey("UniversityId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("University");
+                });
+
+            modelBuilder.Entity("Universe.Api.Models.Schedule.LessonCheckIn", b =>
+                {
+                    b.HasOne("Universe.Api.Models.Schedule.Lesson", "Lesson")
+                        .WithMany("CheckIns")
+                        .HasForeignKey("LessonId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Universe.Api.Models.Users.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Lesson");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("Universe.Api.Models.Users.RefreshToken", b =>
                 {
                     b.HasOne("Universe.Api.Models.Users.User", "User")
@@ -542,6 +672,11 @@ namespace Universe.Api.Migrations
             modelBuilder.Entity("Universe.Api.Models.Quests.QuestStep", b =>
                 {
                     b.Navigation("Completions");
+                });
+
+            modelBuilder.Entity("Universe.Api.Models.Schedule.Lesson", b =>
+                {
+                    b.Navigation("CheckIns");
                 });
 
             modelBuilder.Entity("Universe.Api.Models.Universities.University", b =>
