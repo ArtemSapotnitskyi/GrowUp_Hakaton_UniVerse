@@ -9,21 +9,22 @@ import {
 import { useFocusEffect, useRouter } from "expo-router";
 import HeaderBar from "@/components/ui/HeaderBar/HeaderBar";
 import ActiveLessonCard from "@/feature/schedule/components/ActiveLessonCard";
-import Announcement from "@/feature/home/components/Announcement";
-import AiAssistantCard from "@/feature/home/components/AiAssistantCard";
-import QuestCard from "@/feature/home/components/QuestCard";
-import QrScannerModal from "@/feature/quest/components/QrScannerModal";
-import { QuestItem } from "@/feature/quest/types";
-import { SCHEDULE_SEED } from "@/feature/schedule/data/seed";
+import { useLessonCheckIn } from "@/shared/hooks/useLessonCheckIn";
 import { LessonItem } from "@/feature/schedule/types";
 import {
   formatCurrentTime,
   organizeDaySchedule,
   toDateKey,
 } from "@/feature/schedule/utils/lessonHelpers";
+import Announcement from "@/feature/home/components/Announcement";
+import AiAssistantCard from "@/feature/home/components/AiAssistantCard";
+import QuestCard from "@/feature/home/components/QuestCard";
+import QrScannerModal from "@/feature/quest/components/QrScannerModal";
+import { QuestItem } from "@/feature/quest/types";
 import { announcementsService } from "@/services/announcements.service";
 import { authService } from "@/services/auth.service";
 import { getQuestErrorMessage, questsService } from "@/services/quests.service";
+import { scheduleService } from "@/services/schedule.service";
 import { userStorage } from "@/services/storage/userStorage";
 import { useActiveScreenClock } from "@/shared/hooks/useActiveScreenClock";
 import {
@@ -37,6 +38,7 @@ export default function HomeScreen() {
   const { now, isScreenActive } = useActiveScreenClock(true);
 
   const [coins, setCoins] = useState(0);
+  const [lessons, setLessons] = useState<LessonItem[]>([]);
   const [latestAnnouncement, setLatestAnnouncement] =
     useState<AnnouncementItem | null>(null);
   const [featuredQuest, setFeaturedQuest] = useState<QuestItem | null>(null);
@@ -44,19 +46,42 @@ export default function HomeScreen() {
   const [isScannerVisible, setIsScannerVisible] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
+  const patchLessonInState = useCallback(
+    (lessonId: string, patch: Partial<LessonItem>) => {
+      setLessons((prev) =>
+        prev.map((item) =>
+          item.id === lessonId ? { ...item, ...patch } : item,
+        ),
+      );
+    },
+    [],
+  );
+
+  const lessonCheckIn = useLessonCheckIn({
+    onLessonPatched: patchLessonInState,
+    onCoinsUpdated: setCoins,
+  });
+
   const syncHomeData = useCallback(async (isActiveCheck?: () => boolean) => {
     const canUpdate = () => (isActiveCheck ? isActiveCheck() : true);
 
-    const cachedUser = await userStorage.getUser();
-    if (canUpdate() && cachedUser) {
-      setCoins(cachedUser.coinsBalance);
+    const [cachedUser, cachedLessons] = await Promise.all([
+      userStorage.getUser(),
+      scheduleService.getCachedLessons(),
+    ]);
+
+    if (canUpdate()) {
+      if (cachedUser) setCoins(cachedUser.coinsBalance);
+      if (cachedLessons.length > 0) setLessons(cachedLessons);
     }
 
-    const [profileRes, announcementRes, questRes] = await Promise.allSettled([
-      authService.getMe(),
-      announcementsService.getLatest(),
-      questsService.getFeatured(),
-    ]);
+    const [profileRes, announcementRes, questRes, scheduleRes] =
+      await Promise.allSettled([
+        authService.getMe(),
+        announcementsService.getLatest(),
+        questsService.getFeatured(),
+        scheduleService.getLessons(),
+      ]);
 
     if (!canUpdate()) return;
 
@@ -78,6 +103,10 @@ export default function HomeScreen() {
 
     if (questRes.status === "fulfilled") {
       setFeaturedQuest(questRes.value);
+    }
+
+    if (scheduleRes.status === "fulfilled") {
+      setLessons(scheduleRes.value);
     }
   }, []);
 
@@ -102,9 +131,9 @@ export default function HomeScreen() {
 
   const featuredLesson = useMemo(() => {
     const todayKey = toDateKey(now);
-    const todayLessons = SCHEDULE_SEED.filter((item) => item.date === todayKey);
+    const todayLessons = lessons.filter((item) => item.date === todayKey);
     return organizeDaySchedule(todayLessons, now, true).featured;
-  }, [now]);
+  }, [lessons, now]);
 
   const activeQuestCard = useMemo<QuestCardData | null>(() => {
     if (!featuredQuest) return null;
@@ -124,10 +153,6 @@ export default function HomeScreen() {
       claimed: featuredQuest.claimed,
     };
   }, [featuredQuest]);
-
-  const handleCheckIn = (lesson: LessonItem) => {
-    console.log("Check in:", lesson.id);
-  };
 
   const handleRoute = (lesson: LessonItem) => {
     router.navigate({
@@ -239,7 +264,10 @@ export default function HomeScreen() {
             remainingMs={featuredLesson.runtime.remainingMs}
             currentTime={formatCurrentTime(now)}
             isActiveScreen={isScreenActive}
-            onCheckInPress={handleCheckIn}
+            isCheckingIn={
+              lessonCheckIn.checkingInLessonId === featuredLesson.lesson.id
+            }
+            onCheckInPress={lessonCheckIn.handleCheckIn}
             onRoutePress={handleRoute}
           />
         )}
@@ -266,6 +294,13 @@ export default function HomeScreen() {
         quest={featuredQuest}
         onScanSuccess={handleScanSuccess}
         onClose={() => setIsScannerVisible(false)}
+      />
+
+      <QrScannerModal
+        visible={Boolean(lessonCheckIn.scannerQuest)}
+        quest={lessonCheckIn.scannerQuest}
+        onScanSuccess={lessonCheckIn.handleQrScanSuccess}
+        onClose={lessonCheckIn.closeScanner}
       />
     </View>
   );

@@ -23,6 +23,12 @@ export interface LessonItem {
   startTime: string;
   endTime: string;
   accentColor: string;
+  rewardCoins?: number;
+  buildingLatitude?: number;
+  buildingLongitude?: number;
+  allowedRadiusMeters?: number;
+  geoVerified?: boolean;
+  checkedIn?: boolean;
 }
 
 export interface LessonRuntimeInfo {
@@ -58,6 +64,7 @@ export interface ActiveLessonCardProps {
   remainingMs: number;
   currentTime: string;
   isActiveScreen: boolean;
+  isCheckingIn?: boolean;
   onCheckInPress: (lesson: LessonItem) => void;
   onRoutePress: (lesson: LessonItem) => void;
 }

@@ -52,6 +52,18 @@ const QrIcon = ({ color }: IconProps) => (
   </Svg>
 );
 
+const CheckIcon = ({ color }: IconProps) => (
+  <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
+    <Path
+      d="M5 12.5L9.5 17L19 7.5"
+      stroke={color}
+      strokeWidth={2.4}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </Svg>
+);
+
 const RouteIcon = ({ color }: IconProps) => (
   <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
     <Path
@@ -73,6 +85,7 @@ export default function ActiveLessonCard({
   remainingMs,
   currentTime,
   isActiveScreen,
+  isCheckingIn = false,
   onCheckInPress,
   onRoutePress,
 }: ActiveLessonCardProps) {
@@ -83,6 +96,7 @@ export default function ActiveLessonCard({
   const dotScale = useRef(new Animated.Value(1)).current;
 
   const isNow = status === "now";
+  const isCheckedIn = Boolean(lesson.checkedIn);
 
   useEffect(() => {
     if (trackWidth === 0) return;
@@ -174,6 +188,14 @@ export default function ActiveLessonCard({
     ? `${minutesLeft} min left`
     : formatStartsIn(minutesUntilStart);
 
+  const checkInLabel = isCheckedIn
+    ? "Checked in"
+    : isCheckingIn
+      ? "Verifying..."
+      : lesson.geoVerified
+        ? "Scan QR"
+        : "Check in";
+
   return (
     <View style={[styles.card, { backgroundColor: lesson.accentColor }]}>
       <View style={styles.topRow}>
@@ -225,17 +247,22 @@ export default function ActiveLessonCard({
       <View style={styles.actionsRow}>
         <Pressable
           onPress={() => onCheckInPress(lesson)}
+          disabled={isCheckedIn || isCheckingIn}
           accessibilityRole="button"
           accessibilityLabel={`Check in to ${lesson.title}`}
           style={({ pressed }) => [
             styles.actionBtn,
             styles.checkInBtn,
-            pressed && styles.pressed,
+            (pressed || isCheckingIn) && styles.pressed,
           ]}
         >
-          <QrIcon color={lesson.accentColor} />
+          {isCheckedIn ? (
+            <CheckIcon color={lesson.accentColor} />
+          ) : (
+            <QrIcon color={lesson.accentColor} />
+          )}
           <Text style={[styles.checkInText, { color: lesson.accentColor }]}>
-            Check in
+            {checkInLabel}
           </Text>
         </Pressable>
 
