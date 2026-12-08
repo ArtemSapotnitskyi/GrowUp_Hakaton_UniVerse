@@ -10,7 +10,7 @@ import {
 } from "react-native";
 import Svg, { Path, Rect } from "react-native-svg";
 import { ActiveLessonCardProps } from "../types";
-import { formatStartsIn } from "../utils/lessonHelpers";
+import { formatUpcomingLessonStatus, toDateKey } from "../utils/lessonHelpers";
 
 interface IconProps {
   color: string;
@@ -97,6 +97,7 @@ export default function ActiveLessonCard({
 
   const isNow = status === "now";
   const isCheckedIn = Boolean(lesson.checkedIn);
+  const isFutureDay = lesson.date > toDateKey(new Date());
 
   useEffect(() => {
     if (trackWidth === 0) return;
@@ -186,7 +187,9 @@ export default function ActiveLessonCard({
 
   const statusText = isNow
     ? `${minutesLeft} min left`
-    : formatStartsIn(minutesUntilStart);
+    : formatUpcomingLessonStatus(lesson.date, minutesUntilStart);
+
+  const badgeText = isNow ? "NOW" : isFutureDay ? "NEXT CLASS" : "UPCOMING";
 
   const checkInLabel = isCheckedIn
     ? "Checked in"
@@ -208,7 +211,7 @@ export default function ActiveLessonCard({
               ]}
             />
           )}
-          <Text style={styles.nowText}>{isNow ? "NOW" : "UPCOMING"}</Text>
+          <Text style={styles.nowText}>{badgeText}</Text>
         </View>
 
         <Text style={styles.timeLeftText}>{statusText}</Text>

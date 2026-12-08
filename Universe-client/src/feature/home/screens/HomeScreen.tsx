@@ -13,8 +13,7 @@ import { useLessonCheckIn } from "@/shared/hooks/useLessonCheckIn";
 import { LessonItem } from "@/feature/schedule/types";
 import {
   formatCurrentTime,
-  organizeDaySchedule,
-  toDateKey,
+  getHomeFeaturedLesson,
 } from "@/feature/schedule/utils/lessonHelpers";
 import Announcement from "@/feature/home/components/Announcement";
 import AiAssistantCard from "@/feature/home/components/AiAssistantCard";
@@ -129,11 +128,10 @@ export default function HomeScreen() {
     }
   };
 
-  const featuredLesson = useMemo(() => {
-    const todayKey = toDateKey(now);
-    const todayLessons = lessons.filter((item) => item.date === todayKey);
-    return organizeDaySchedule(todayLessons, now, true).featured;
-  }, [lessons, now]);
+  const featuredLesson = useMemo(
+    () => getHomeFeaturedLesson(lessons, now),
+    [lessons, now],
+  );
 
   const activeQuestCard = useMemo<QuestCardData | null>(() => {
     if (!featuredQuest) return null;

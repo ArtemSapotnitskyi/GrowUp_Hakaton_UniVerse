@@ -13,6 +13,11 @@ export function toDateKey(date: Date): string {
   return `${year}-${month}-${day}`;
 }
 
+export function parseDateKey(dateKey: string): Date {
+  const [year, month, day] = dateKey.split("-").map(Number);
+  return new Date(year, month - 1, day);
+}
+
 export function parseTimeToMinutes(time: string): number {
   const [hoursStr, minutesStr] = time.split(":");
   const hours = Number(hoursStr);
@@ -48,6 +53,34 @@ export function formatStartsIn(totalMinutes: number): string {
   }
 
   return `Starts in ${hours}h ${minutes}m`;
+}
+
+export function formatUpcomingLessonStatus(
+  lessonDateKey: string,
+  minutesUntilStart: number,
+  now: Date = new Date(),
+): string {
+  const todayKey = toDateKey(now);
+
+  if (lessonDateKey === todayKey) {
+    return formatStartsIn(minutesUntilStart);
+  }
+
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const target = parseDateKey(lessonDateKey);
+  const diffDays = Math.round(
+    (target.getTime() - today.getTime()) / (24 * 60 * 60 * 1000),
+  );
+
+  if (diffDays === 1) {
+    return "Tomorrow";
+  }
+
+  return target.toLocaleDateString("en-GB", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+  });
 }
 
 export function getLessonRuntimeInfo(
@@ -183,5 +216,37 @@ export function organizeDaySchedule(
   return {
     featured,
     regular: [...remainingUpcoming, ...finishedAtBottom],
+  };
+}
+
+export function getHomeFeaturedLesson(
+  lessons: LessonItem[],
+  now: Date,
+): FeaturedLessonEntry | null {
+  const todayKey = toDateKey(now);
+  const todayLessons = lessons.filter((item) => item.date === todayKey);
+  const todayFeatured = organizeDaySchedule(todayLessons, now, true).featured;
+
+  if (todayFeatured) {
+    return todayFeatured;
+  }
+
+  const nextFutureLesson = [...lessons]
+    .filter((item) => item.date > todayKey)
+    .sort((a, b) => {
+      if (a.date !== b.date) {
+        return a.date.localeCompare(b.date);
+      }
+      return parseTimeToMinutes(a.startTime) - parseTimeToMinutes(b.startTime);
+    })[0];
+
+  if (!nextFutureLesson) {
+    return null;
+  }
+
+  return {
+    lesson: nextFutureLesson,
+    status: "upcoming",
+    runtime: getLessonRuntimeInfo(nextFutureLesson, now),
   };
 }
