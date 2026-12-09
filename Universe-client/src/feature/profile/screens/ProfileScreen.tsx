@@ -1,6 +1,8 @@
-import React from "react";
-import { View, Text, ScrollView, Image, StyleSheet } from "react-native";
+import React, { useRef } from "react";
+import { Alert, View, Text, ScrollView, Image, StyleSheet } from "react-native";
+import { useRouter } from "expo-router";
 import HeaderBar from "@/components/ui/HeaderBar/HeaderBar";
+import { authService } from "@/services/auth.service";
 import ProfileMenuRow from "../components/ProfileMenuRow";
 import { ProfileAvatarPlaceholder } from "../components/ProfileIcons";
 import {
@@ -10,15 +12,47 @@ import {
 import { ProfileActionId } from "../types/index";
 
 export default function ProfileScreen() {
+  const router = useRouter();
+  const isLoggingOutRef = useRef(false);
   const user = MOCK_PROFILE_USER;
+
+  const performLogout = async () => {
+    if (isLoggingOutRef.current) return;
+    isLoggingOutRef.current = true;
+
+    try {
+      await authService.logout();
+      if (router.canDismiss()) {
+        router.dismissAll();
+      }
+      router.replace("/(auth)/login");
+    } finally {
+      isLoggingOutRef.current = false;
+    }
+  };
 
   const handleMenuAction = (actionId: ProfileActionId) => {
     switch (actionId) {
+      case "log_out":
+        Alert.alert(
+          "Log out",
+          "Are you sure you want to log out of your account?",
+          [
+            { text: "Cancel", style: "cancel" },
+            {
+              text: "Log out",
+              style: "destructive",
+              onPress: () => {
+                void performLogout();
+              },
+            },
+          ],
+        );
+        break;
       case "notifications":
       case "privacy":
       case "report_problem":
       case "help_faq":
-      case "log_out":
       case "delete_account":
         // There Connect modal windows
         console.log("Profile action:", actionId);

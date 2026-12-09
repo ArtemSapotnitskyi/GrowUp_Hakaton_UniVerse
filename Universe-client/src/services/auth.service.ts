@@ -1,5 +1,6 @@
 import axios from "axios";
 import { apiClient } from "./apiClient";
+import { scheduleStorage } from "./storage/scheduleStorage";
 import { tokenStorage } from "./storage/tokenStorage";
 import { StoredUser, userStorage } from "./storage/userStorage";
 
@@ -84,7 +85,11 @@ export const authService = {
     } catch {
       // Clear local session even if token is already revoked or device is offline
     } finally {
-      await Promise.all([tokenStorage.clearTokens(), userStorage.clearUser()]);
+      await Promise.all([
+        tokenStorage.clearTokens(),
+        userStorage.clearUser(),
+        scheduleStorage.clear(),
+      ]);
     }
   },
 
