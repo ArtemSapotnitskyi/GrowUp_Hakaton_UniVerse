@@ -17,36 +17,6 @@ import { DefaultAvatarId, PublicLeaderboardProfile } from "../types/index";
 import { DEFAULT_AVATARS } from "../data/defaultAvatars";
 import { CloseIcon, UserAvatar } from "./LeaderboardShared";
 
-const CheckIcon = () => (
-  <Svg width={10} height={10} viewBox="0 0 14 14" fill="none">
-    <Path
-      d="M2.5 7.5L5.5 10.5L11.5 3.5"
-      stroke="#FFFFFF"
-      strokeWidth={2.5}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-  </Svg>
-);
-
-const ShieldIcon = () => (
-  <Svg width={13} height={13} viewBox="0 0 24 24" fill="none">
-    <Path
-      d="M12 3L5 6V11.5C5 16.2 7.9 19.9 12 21C16.1 19.9 19 16.2 19 11.5V6L12 3Z"
-      stroke="rgba(255,255,255,0.8)"
-      strokeWidth={2}
-      strokeLinejoin="round"
-    />
-    <Path
-      d="M9.5 12L11.2 13.7L14.8 10.1"
-      stroke="rgba(255,255,255,0.9)"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-  </Svg>
-);
-
 const ClearInputIcon = () => (
   <Svg width={12} height={12} viewBox="0 0 24 24" fill="none">
     <Path
@@ -127,10 +97,6 @@ export default function LeaderboardProfileModal({
   const hasName = trimmedName.length > 0;
   const showError = touched && Boolean(error);
 
-  const selectedPreset = DEFAULT_AVATARS.find(
-    (item) => item.id === selectedAvatar,
-  );
-
   const handleSave = () => {
     setTouched(true);
     if (!canSubmit) return;
@@ -179,7 +145,7 @@ export default function LeaderboardProfileModal({
                 {isCreate ? "Join Leaderboard" : "Edit Public Profile"}
               </Text>
               <Text style={styles.subtitle}>
-                Choose how other students see you in campus rankings
+                Your real name stays hidden from other students
               </Text>
             </View>
 
@@ -201,67 +167,30 @@ export default function LeaderboardProfileModal({
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={styles.body}
           >
-            {/* Signature Burgundy Hero Preview */}
-            <View style={styles.heroCard}>
-              <View pointerEvents="none" style={styles.heroGlowTop} />
-              <View pointerEvents="none" style={styles.heroGlowBottom} />
-
-              <View style={styles.heroTopRow}>
-                <View style={styles.liveBadge}>
-                  <View style={styles.liveDot} />
-                  <Text style={styles.liveBadgeText}>PUBLIC CARD</Text>
-                </View>
-
-                <View style={styles.privacyTag}>
-                  <ShieldIcon />
-                  <Text style={styles.privacyText}>Real name hidden</Text>
-                </View>
+            {/* Centered Identity Preview */}
+            <View style={styles.previewWrap}>
+              <View style={styles.previewAvatarFrame}>
+                <UserAvatar
+                  avatarUrl={selectedAvatar}
+                  userName={trimmedName || "You"}
+                  size={84}
+                />
               </View>
 
-              <View style={styles.heroIdentityRow}>
-                <View style={styles.heroAvatarRing}>
-                  <UserAvatar
-                    avatarUrl={selectedAvatar}
-                    userName={trimmedName || "You"}
-                    size={54}
-                  />
-                </View>
-
-                <View style={styles.heroInfo}>
-                  <Text
-                    style={[
-                      styles.heroName,
-                      !hasName && styles.heroNamePlaceholder,
-                    ]}
-                    numberOfLines={1}
-                  >
-                    {hasName ? trimmedName : "your_nickname"}
-                  </Text>
-                  <Text style={styles.heroMeta} numberOfLines={1}>
-                    {selectedPreset
-                      ? `${selectedPreset.label} avatar · Campus season`
-                      : "Campus season"}
-                  </Text>
-                </View>
-
-                <View style={styles.heroYouPill}>
-                  <Text style={styles.heroYouPillText}>You</Text>
-                </View>
-              </View>
+              <Text
+                style={[
+                  styles.previewName,
+                  !hasName && styles.previewNamePlaceholder,
+                ]}
+                numberOfLines={1}
+              >
+                {hasName ? trimmedName : "your_nickname"}
+              </Text>
             </View>
 
-            {/* Avatar Selection Card */}
-            <View style={styles.sectionCard}>
-              <View style={styles.sectionHeaderRow}>
-                <Text style={styles.sectionLabel}>Choose avatar</Text>
-                {selectedPreset && (
-                  <View style={styles.presetChip}>
-                    <Text style={styles.presetChipText}>
-                      {selectedPreset.label}
-                    </Text>
-                  </View>
-                )}
-              </View>
+            {/* Avatar Grid */}
+            <View style={styles.fieldBlock}>
+              <Text style={styles.fieldLabel}>Avatar</Text>
 
               <View style={styles.avatarGrid}>
                 {DEFAULT_AVATARS.map((preset) => {
@@ -284,14 +213,8 @@ export default function LeaderboardProfileModal({
                         <UserAvatar
                           avatarUrl={preset.id}
                           userName={preset.label}
-                          size={54}
+                          size={56}
                         />
-
-                        {isSelected && (
-                          <View style={styles.checkBadge}>
-                            <CheckIcon />
-                          </View>
-                        )}
                       </Pressable>
                     </View>
                   );
@@ -299,27 +222,15 @@ export default function LeaderboardProfileModal({
               </View>
             </View>
 
-            {/* Username Card */}
-            <View style={styles.sectionCard}>
-              <View style={styles.sectionHeaderRow}>
-                <Text style={styles.sectionLabel}>Username</Text>
-                <View
-                  style={[
-                    styles.counterPill,
-                    canSubmit && styles.counterPillValid,
-                    showError && styles.counterPillError,
-                  ]}
+            {/* Username Field */}
+            <View style={styles.fieldBlock}>
+              <View style={styles.fieldHeaderRow}>
+                <Text style={styles.fieldLabel}>Username</Text>
+                <Text
+                  style={[styles.counterText, showError && styles.errorText]}
                 >
-                  <Text
-                    style={[
-                      styles.counterText,
-                      canSubmit && styles.counterTextValid,
-                      showError && styles.counterTextError,
-                    ]}
-                  >
-                    {trimmedName.length}/{MAX_LENGTH}
-                  </Text>
-                </View>
+                  {trimmedName.length}/{MAX_LENGTH}
+                </Text>
               </View>
 
               <View
@@ -376,19 +287,6 @@ export default function LeaderboardProfileModal({
 
           <View style={styles.footer}>
             <Pressable
-              onPress={onCancel}
-              accessibilityRole="button"
-              style={({ pressed }) => [
-                styles.secondaryBtn,
-                pressed && styles.pressed,
-              ]}
-            >
-              <Text style={styles.secondaryBtnText}>
-                {isCreate ? "Not now" : "Cancel"}
-              </Text>
-            </Pressable>
-
-            <Pressable
               onPress={handleSave}
               disabled={!canSubmit}
               accessibilityRole="button"
@@ -443,7 +341,7 @@ const styles = StyleSheet.create({
     alignItems: "flex-start",
     justifyContent: "space-between",
     gap: 12,
-    marginBottom: 16,
+    marginBottom: 14,
     paddingHorizontal: 2,
   },
   headerTextWrap: {
@@ -472,162 +370,58 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   body: {
-    gap: 12,
-    paddingBottom: 6,
+    gap: 22,
+    paddingTop: 4,
+    paddingBottom: 8,
   },
 
-  /* Signature Burgundy Hero Card */
-  heroCard: {
-    backgroundColor: "#8A1C33",
-    borderRadius: 24,
-    padding: 16,
-    gap: 14,
-    overflow: "hidden",
-    shadowColor: "#5C1020",
-    shadowOpacity: 0.22,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 5,
-  },
-  heroGlowTop: {
-    position: "absolute",
-    top: -42,
-    right: -28,
-    width: 130,
-    height: 130,
-    borderRadius: 65,
-    backgroundColor: "rgba(255, 255, 255, 0.07)",
-  },
-  heroGlowBottom: {
-    position: "absolute",
-    bottom: -56,
-    left: -24,
-    width: 120,
-    height: 120,
-    borderRadius: 60,
-    backgroundColor: "rgba(0, 0, 0, 0.1)",
-  },
-  heroTopRow: {
-    flexDirection: "row",
+  /* Centered Preview */
+  previewWrap: {
     alignItems: "center",
-    justifyContent: "space-between",
+    gap: 10,
+    paddingVertical: 4,
   },
-  liveBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    backgroundColor: "rgba(255, 255, 255, 0.16)",
-    paddingHorizontal: 10,
-    paddingVertical: 4.5,
-    borderRadius: 999,
-  },
-  liveDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
+  previewAvatarFrame: {
+    width: 92,
+    height: 92,
+    borderRadius: 46,
     backgroundColor: "#FFFFFF",
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: "#E8E4DC",
   },
-  liveBadgeText: {
+  previewName: {
     fontFamily: "Onest_700Bold",
-    fontSize: 10.5,
-    letterSpacing: 0.7,
-    color: "#FFFFFF",
-  },
-  privacyTag: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-  },
-  privacyText: {
-    fontFamily: "Onest_500Medium",
-    fontSize: 12,
-    color: "rgba(255, 255, 255, 0.78)",
-  },
-  heroIdentityRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-  },
-  heroAvatarRing: {
-    padding: 2.5,
-    borderRadius: 999,
-    borderWidth: 1.5,
-    borderColor: "rgba(255, 255, 255, 0.36)",
-    backgroundColor: "rgba(255, 255, 255, 0.08)",
-  },
-  heroInfo: {
-    flex: 1,
-    gap: 2,
-  },
-  heroName: {
-    fontFamily: "Onest_800ExtraBold",
-    fontSize: 18,
-    lineHeight: 22,
-    color: "#FFFFFF",
+    fontSize: 19,
+    lineHeight: 24,
+    color: "#17161A",
     letterSpacing: -0.3,
   },
-  heroNamePlaceholder: {
-    color: "rgba(255, 255, 255, 0.48)",
-  },
-  heroMeta: {
-    fontFamily: "Onest_400Regular",
-    fontSize: 12.5,
-    color: "rgba(255, 255, 255, 0.72)",
-  },
-  heroYouPill: {
-    backgroundColor: "#FFFFFF",
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 12,
-  },
-  heroYouPillText: {
-    fontFamily: "Onest_700Bold",
-    fontSize: 12.5,
-    color: "#8A1C33",
+  previewNamePlaceholder: {
+    color: "#9A948C",
   },
 
-  /* White Layered Sections */
-  sectionCard: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 24,
-    padding: 16,
-    gap: 12,
-    borderWidth: 1,
-    borderColor: "#ECE8E1",
-    shadowColor: "#17161A",
-    shadowOpacity: 0.025,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 1,
+  /* Form Blocks */
+  fieldBlock: {
+    gap: 10,
   },
-  sectionHeaderRow: {
+  fieldHeaderRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
   },
-  sectionLabel: {
-    fontFamily: "Onest_700Bold",
-    fontSize: 15,
-    color: "#17161A",
-    letterSpacing: -0.2,
-  },
-  presetChip: {
-    backgroundColor: "#EBF3FC",
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 999,
-  },
-  presetChipText: {
+  fieldLabel: {
     fontFamily: "Onest_600SemiBold",
-    fontSize: 12,
-    color: "#003C7D",
+    fontSize: 13.5,
+    color: "#5F5A55",
   },
 
   /* Avatar Grid */
   avatarGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
-    rowGap: 12,
+    rowGap: 10,
     marginHorizontal: -4,
   },
   avatarCell: {
@@ -639,76 +433,42 @@ const styles = StyleSheet.create({
     width: 64,
     height: 64,
     borderRadius: 32,
-    borderWidth: 2,
+    borderWidth: 2.5,
     borderColor: "transparent",
     alignItems: "center",
     justifyContent: "center",
-    position: "relative",
   },
   avatarRingSelected: {
-    borderColor: "#8A1C33",
+    borderColor: "#003C7D",
     backgroundColor: "#FFFFFF",
   },
   avatarPressed: {
     transform: [{ scale: 0.94 }],
   },
-  checkBadge: {
-    position: "absolute",
-    right: -1,
-    bottom: -1,
-    width: 21,
-    height: 21,
-    borderRadius: 10.5,
-    backgroundColor: "#8A1C33",
-    borderWidth: 2,
-    borderColor: "#FFFFFF",
-    alignItems: "center",
-    justifyContent: "center",
-  },
 
   /* Username Input */
-  counterPill: {
-    backgroundColor: "#F4F2EE",
-    paddingHorizontal: 9,
-    paddingVertical: 3.5,
-    borderRadius: 999,
-  },
-  counterPillValid: {
-    backgroundColor: "#EBF3FC",
-  },
-  counterPillError: {
-    backgroundColor: "#FDECEC",
-  },
   counterText: {
-    fontFamily: "Onest_600SemiBold",
-    fontSize: 12,
-    color: "#736D66",
+    fontFamily: "Onest_500Medium",
+    fontSize: 12.5,
+    color: "#8B857D",
     fontVariant: ["tabular-nums"],
-  },
-  counterTextValid: {
-    color: "#003C7D",
-  },
-  counterTextError: {
-    color: "#C62828",
   },
   inputWrap: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#F6F5F0",
-    borderRadius: 16,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 15,
     borderWidth: 1.5,
-    borderColor: "#EAE6DF",
+    borderColor: "#E7E3DC",
     paddingLeft: 15,
     paddingRight: 10,
     height: 52,
     gap: 8,
   },
   inputWrapFocused: {
-    backgroundColor: "#FFFFFF",
     borderColor: "#003C7D",
   },
   inputWrapError: {
-    backgroundColor: "#FFF9F9",
     borderColor: "#C62828",
   },
   input: {
@@ -722,7 +482,7 @@ const styles = StyleSheet.create({
     width: 26,
     height: 26,
     borderRadius: 13,
-    backgroundColor: "#E7E3DC",
+    backgroundColor: "#EFECE6",
     alignItems: "center",
     justifyContent: "center",
   },
@@ -737,51 +497,27 @@ const styles = StyleSheet.create({
     color: "#C62828",
   },
 
-  /* Footer Actions */
+  /* Footer */
   footer: {
-    flexDirection: "row",
-    gap: 10,
     paddingTop: 14,
   },
-  secondaryBtn: {
-    paddingHorizontal: 20,
-    height: 52,
-    borderRadius: 17,
-    backgroundColor: "#EAE6DE",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  secondaryBtnText: {
-    fontFamily: "Onest_600SemiBold",
-    fontSize: 15,
-    color: "#17161A",
-  },
   primaryBtn: {
-    flex: 1,
     height: 52,
-    borderRadius: 17,
-    backgroundColor: "#8A1C33",
+    borderRadius: 16,
+    backgroundColor: "#003C7D",
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: "#6B1225",
-    shadowOpacity: 0.24,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 4,
   },
   primaryBtnDisabled: {
-    opacity: 0.42,
-    shadowOpacity: 0,
-    elevation: 0,
+    opacity: 0.4,
   },
   primaryBtnText: {
     fontFamily: "Onest_700Bold",
     fontSize: 15.5,
     color: "#FFFFFF",
-    letterSpacing: -0.1,
   },
   pressed: {
-    opacity: 0.8,
-    transform: [{ scale: 0.975 }],
+    opacity: 0.82,
+    transform: [{ scale: 0.98 }],
   },
 });

@@ -2,7 +2,6 @@ import React from "react";
 import { View, Text, Image, StyleSheet } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
 import { findDefaultAvatar } from "../data/defaultAvatars";
-import PresetAvatarSvg from "./PresetAvatarSvg";
 
 export const CoinBadgeIcon = ({ size = 20 }: { size?: number }) => (
   <Svg width={size} height={size} viewBox="0 0 22 22" fill="none">
@@ -124,9 +123,17 @@ export function UserAvatar({
       ]}
     >
       {preset ? (
-        <PresetAvatarSvg id={preset.id} color={preset.accent} size={size} />
+        <Image
+          source={preset.source}
+          style={styles.avatarImage}
+          resizeMode="cover"
+        />
       ) : isRemoteImage ? (
-        <Image source={{ uri: avatarUrl }} style={styles.avatarImage} />
+        <Image
+          source={{ uri: avatarUrl }}
+          style={styles.avatarImage}
+          resizeMode="cover"
+        />
       ) : (
         <Text style={[styles.initials, { fontSize: size * 0.34 }]}>
           {fallbackChars || "?"}
