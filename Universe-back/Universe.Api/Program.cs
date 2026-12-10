@@ -35,6 +35,7 @@ builder.Services.AddScoped<ICoinService, CoinService>();
 builder.Services.AddScoped<IAnnouncementService, AnnouncementService>();
 builder.Services.AddScoped<IQuestService, QuestService>();
 builder.Services.AddScoped<IScheduleService, ScheduleService>();
+builder.Services.AddScoped<ILeaderboardService, LeaderboardService>();
 
 // JWT authentication
 var jwtKey = builder.Configuration["Jwt:Key"]

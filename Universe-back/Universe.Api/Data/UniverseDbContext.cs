@@ -6,6 +6,7 @@ using Universe.Api.Models.Quests;
 using Universe.Api.Models.Universities;
 using Universe.Api.Models.Users;
 using Universe.Api.Models.Schedule;
+using Universe.Api.Models.Leaderboard;
 
 namespace Universe.Api.Data;
 
@@ -25,6 +26,7 @@ public partial class UniverseDbContext : DbContext
     public DbSet<UserQuestClaim> UserQuestClaims => Set<UserQuestClaim>();
     public DbSet<Lesson> Lessons => Set<Lesson>();
     public DbSet<LessonCheckIn> LessonCheckIns => Set<LessonCheckIn>();
+    public DbSet<LeaderboardProfile> LeaderboardProfiles => Set<LeaderboardProfile>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -152,7 +154,26 @@ public partial class UniverseDbContext : DbContext
                 .HasForeignKey(c => c.LessonId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
+
+        modelBuilder.Entity<LeaderboardProfile>(entity =>
+    {
+        entity.HasIndex(p => p.UserId).IsUnique();
+        entity.HasIndex(p => new { p.UniversityId, p.NormalizedUserName }).IsUnique();
+        entity.HasIndex(p => new { p.UniversityId, p.IsHidden });
+
+        entity.HasOne(p => p.User)
+            .WithMany()
+            .HasForeignKey(p => p.UserId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        entity.HasOne(p => p.University)
+            .WithMany()
+            .HasForeignKey(p => p.UniversityId)
+            .OnDelete(DeleteBehavior.Cascade);
+    });
     }
+
+
 
     public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {

@@ -121,6 +121,52 @@ namespace Universe.Api.Migrations
                     b.ToTable("CoinTransactions");
                 });
 
+            modelBuilder.Entity("Universe.Api.Models.Leaderboard.LeaderboardProfile", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AvatarUrl")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsHidden")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("NormalizedUserName")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("UniversityId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("UserName")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId")
+                        .IsUnique();
+
+                    b.HasIndex("UniversityId", "IsHidden");
+
+                    b.HasIndex("UniversityId", "NormalizedUserName")
+                        .IsUnique();
+
+                    b.ToTable("LeaderboardProfiles");
+                });
+
             modelBuilder.Entity("Universe.Api.Models.Quests.Quest", b =>
                 {
                     b.Property<Guid>("Id")
@@ -543,6 +589,25 @@ namespace Universe.Api.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Universe.Api.Models.Leaderboard.LeaderboardProfile", b =>
+                {
+                    b.HasOne("Universe.Api.Models.Universities.University", "University")
+                        .WithMany()
+                        .HasForeignKey("UniversityId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Universe.Api.Models.Users.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("University");
 
                     b.Navigation("User");
                 });
