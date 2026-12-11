@@ -48,4 +48,10 @@ export const userStorage = {
   async clearUser(): Promise<void> {
     await AsyncStorage.removeItem(USER_STORAGE_KEY);
   },
+
+  async updateCoins(coinsBalance: number): Promise<void> {
+    const current = await this.getUser();
+    if (!current) return;
+    await this.setUser({ ...current, coinsBalance });
+  },
 };

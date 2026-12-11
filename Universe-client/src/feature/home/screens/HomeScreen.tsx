@@ -22,15 +22,13 @@ import QrScannerModal from "@/feature/quest/components/QrScannerModal";
 import { QuestItem } from "@/feature/quest/types";
 import { announcementsService } from "@/services/announcements.service";
 import { authService } from "@/services/auth.service";
+import { leaderboardService } from "@/services/leaderboard.service";
 import { getQuestErrorMessage, questsService } from "@/services/quests.service";
 import { scheduleService } from "@/services/schedule.service";
 import { userStorage } from "@/services/storage/userStorage";
 import { useActiveScreenClock } from "@/shared/hooks/useActiveScreenClock";
-import {
-  ASSISTANT_SUGGESTIONS_SEED,
-  LEADERBOARD_PREVIEW_SEED,
-} from "../data/seed";
-import { AnnouncementItem, QuestCardData } from "../types";
+import { ASSISTANT_SUGGESTIONS_SEED } from "../data/seed";
+import { AnnouncementItem, QuestCardData, QuestCardProps } from "../types";
 
 export default function HomeScreen() {
   const router = useRouter();
@@ -41,6 +39,13 @@ export default function HomeScreen() {
   const [latestAnnouncement, setLatestAnnouncement] =
     useState<AnnouncementItem | null>(null);
   const [featuredQuest, setFeaturedQuest] = useState<QuestItem | null>(null);
+  const [leaderboardPreview, setLeaderboardPreview] = useState<
+    QuestCardProps["leaderboard"]
+  >({
+    title: "Campus leaderboard",
+    leaderCoins: 0,
+    isJoined: false,
+  });
   const [isQuestBusy, setIsQuestBusy] = useState(false);
   const [isScannerVisible, setIsScannerVisible] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -56,9 +61,30 @@ export default function HomeScreen() {
     [],
   );
 
+  const refreshLeaderboardPreview = useCallback(async () => {
+    try {
+      const preview = await leaderboardService.getPreview();
+      setLeaderboardPreview({
+        title: "Campus leaderboard",
+        leaderCoins: preview.leaderCoins,
+        isJoined: preview.hasJoined,
+      });
+    } catch {
+      // Keep last known preview if offline
+    }
+  }, []);
+
+  const handleCoinsUpdated = useCallback(
+    (newBalance: number) => {
+      setCoins(newBalance);
+      void refreshLeaderboardPreview();
+    },
+    [refreshLeaderboardPreview],
+  );
+
   const lessonCheckIn = useLessonCheckIn({
     onLessonPatched: patchLessonInState,
-    onCoinsUpdated: setCoins,
+    onCoinsUpdated: handleCoinsUpdated,
   });
 
   const syncHomeData = useCallback(async (isActiveCheck?: () => boolean) => {
@@ -74,12 +100,13 @@ export default function HomeScreen() {
       if (cachedLessons.length > 0) setLessons(cachedLessons);
     }
 
-    const [profileRes, announcementRes, questRes, scheduleRes] =
+    const [profileRes, announcementRes, questRes, scheduleRes, leaderboardRes] =
       await Promise.allSettled([
         authService.getMe(),
         announcementsService.getLatest(),
         questsService.getFeatured(),
         scheduleService.getLessons(),
+        leaderboardService.getPreview(),
       ]);
 
     if (!canUpdate()) return;
@@ -106,6 +133,14 @@ export default function HomeScreen() {
 
     if (scheduleRes.status === "fulfilled") {
       setLessons(scheduleRes.value);
+    }
+
+    if (leaderboardRes.status === "fulfilled") {
+      setLeaderboardPreview({
+        title: "Campus leaderboard",
+        leaderCoins: leaderboardRes.value.leaderCoins,
+        isJoined: leaderboardRes.value.hasJoined,
+      });
     }
   }, []);
 
@@ -184,6 +219,7 @@ export default function HomeScreen() {
         const res = await questsService.claimReward(featuredQuest.id);
         setCoins(res.newCoinsBalance);
         setFeaturedQuest(res.quest);
+        void refreshLeaderboardPreview();
       } catch (err) {
         Alert.alert("Could not claim reward", getQuestErrorMessage(err));
       } finally {
@@ -279,7 +315,7 @@ export default function HomeScreen() {
         {activeQuestCard && (
           <QuestCard
             quest={activeQuestCard}
-            leaderboard={LEADERBOARD_PREVIEW_SEED}
+            leaderboard={leaderboardPreview}
             onActionPress={handleQuestAction}
             onQuestPress={handleQuestPress}
             onLeaderboardPress={handleLeaderboardPress}
