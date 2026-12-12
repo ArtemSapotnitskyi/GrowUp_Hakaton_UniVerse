@@ -3,9 +3,21 @@ import { View, StyleSheet, Image, Text, TouchableOpacity } from "react-native";
 import Input from "@/components/ui/Input/Input";
 import { AtSign, KeyRound, Eye, EyeOff } from "lucide-react-native";
 
-export default function LoginCard() {
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+type LoginCardProps = {
+  email: string;
+  password: string;
+  onChangeEmail: (value: string) => void;
+  onChangePassword: (value: string) => void;
+  disabled?: boolean;
+};
+
+export default function LoginCard({
+  email,
+  password,
+  onChangeEmail,
+  onChangePassword,
+  disabled = false,
+}: LoginCardProps) {
   const [isPasswordVisible, setIsPasswordVisible] = useState(false);
 
   return (
@@ -44,10 +56,11 @@ export default function LoginCard() {
             <Input
               placeholder="Enter your email"
               value={email}
-              onChangeText={setEmail}
+              onChangeText={onChangeEmail}
               keyboardType="email-address"
               autoCapitalize="none"
               autoCorrect={false}
+              editable={!disabled}
               iconLeft={<AtSign size={20} color="#828282" strokeWidth={3} />}
             />
           </View>
@@ -60,10 +73,11 @@ export default function LoginCard() {
             <Input
               placeholder="Enter your password"
               value={password}
-              onChangeText={setPassword}
+              onChangeText={onChangePassword}
               secureTextEntry={!isPasswordVisible}
               autoCapitalize="none"
               autoCorrect={false}
+              editable={!disabled}
               iconLeft={<KeyRound size={20} color="#8E8E93" strokeWidth={3} />}
               iconRight={
                 <TouchableOpacity

@@ -1,11 +1,13 @@
 
 import {
+    ActivityIndicator,
     Image,
     Pressable,
     StyleSheet,
     Text,
     View,
 } from "react-native";
+import { Trash2 } from "lucide-react-native";
 
 import type { Product } from "../../types/product";
 
@@ -13,49 +15,68 @@ type MyOfferCardProps = {
   product: Product;
   selected: boolean;
   onPress: () => void;
+  onDelete: () => void;
+  isDeleting: boolean;
 };
 
 export default function MyOfferCard({
   product,
   selected,
   onPress,
+  onDelete,
+  isDeleting,
 }: MyOfferCardProps) {
   return (
-    <Pressable
+    <View
       style={[
         styles.container,
         selected && styles.containerSelected,
       ]}
-      onPress={onPress}
     >
-      <Image
-        source={{ uri: product.images[0] }}
-        style={styles.image}
-        resizeMode="cover"
-      />
+      <Pressable style={styles.productContent} onPress={onPress}>
+        <Image
+          source={{ uri: product.images[0] }}
+          style={styles.image}
+          resizeMode="cover"
+        />
 
-      <View style={styles.content}>
-        <Text style={styles.category}>
-          {product.category}
-        </Text>
+        <View style={styles.content}>
+          <Text style={styles.category}>
+            {product.category}
+          </Text>
 
-        <Text style={styles.title} numberOfLines={2}>
-          {product.title}
-        </Text>
+          <Text style={styles.title} numberOfLines={2}>
+            {product.title}
+          </Text>
 
-        <Text style={styles.condition}>
-          {product.condition}
-        </Text>
+          <Text style={styles.condition}>
+            {product.condition}
+          </Text>
 
-        {selected && (
-          <View style={styles.selectedBadge}>
-            <Text style={styles.selectedBadgeText}>
-              Selected
-            </Text>
-          </View>
+          {selected && (
+            <View style={styles.selectedBadge}>
+              <Text style={styles.selectedBadgeText}>
+                Selected
+              </Text>
+            </View>
+          )}
+        </View>
+      </Pressable>
+
+      <Pressable
+        style={styles.deleteButton}
+        onPress={onDelete}
+        disabled={isDeleting}
+        accessibilityRole="button"
+        accessibilityLabel={`Delete ${product.title}`}
+      >
+        {isDeleting ? (
+          <ActivityIndicator size="small" color="#B42318" />
+        ) : (
+          <Trash2 size={20} color="#B42318" />
         )}
-      </View>
-    </Pressable>
+      </Pressable>
+    </View>
   );
 }
 
@@ -68,6 +89,10 @@ const styles = StyleSheet.create({
     borderRadius: 13,
     overflow: "hidden",
     marginBottom: 10,
+  },
+  productContent: {
+    flex: 1,
+    flexDirection: "row",
   },
   containerSelected: {
     borderColor: "#003C7D",
@@ -83,6 +108,13 @@ const styles = StyleSheet.create({
     flex: 1,
     padding: 11,
     justifyContent: "center",
+  },
+  deleteButton: {
+    width: 48,
+    alignItems: "center",
+    justifyContent: "center",
+    borderLeftWidth: 1,
+    borderLeftColor: "#E4E8EF",
   },
   category: {
     color: "#003C7D",

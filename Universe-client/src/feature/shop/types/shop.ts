@@ -10,6 +10,12 @@ export type FilterOption = {
   value: ProductFilter;
 };
 
+export type ListingImage = {
+  uri: string;
+  fileName: string | null;
+  mimeType: string | null;
+};
+
 export type ListingFormData = {
   title: string;
   description: string;
@@ -19,7 +25,7 @@ export type ListingFormData = {
   condition: string;
   location: string;
   phone: string;
-  images: string[];
+  images: ListingImage[];
 };
 
 export type ModalState = {

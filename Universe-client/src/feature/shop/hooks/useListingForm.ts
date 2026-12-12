@@ -2,6 +2,7 @@
 import { useState } from "react";
 
 import type { ProductType } from "../types/product";
+import type { ListingImage } from "../types/shop";
 
 export default function useListingForm() {
   const [title, setTitle] = useState("");
@@ -12,7 +13,7 @@ export default function useListingForm() {
   const [condition, setCondition] = useState("Good");
   const [location, setLocation] = useState("");
   const [phone, setPhone] = useState("");
-  const [images, setImages] = useState<string[]>([]);
+  const [images, setImages] = useState<ListingImage[]>([]);
 
   const resetForm = () => {
     setTitle("");

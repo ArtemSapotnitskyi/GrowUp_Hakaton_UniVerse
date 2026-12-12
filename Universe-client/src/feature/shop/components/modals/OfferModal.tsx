@@ -1,12 +1,12 @@
 
 import {
-    Image,
-    Modal,
-    Pressable,
-    ScrollView,
-    StyleSheet,
-    Text,
-    View,
+  Image,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
 } from "react-native";
 
 import type { Product } from "../../types/product";
@@ -15,8 +15,8 @@ type OfferModalProps = {
   visible: boolean;
   targetProduct: Product | null;
   myProducts: Product[];
-  selectedOfferId: number | null;
-  onSelectOffer: (id: number) => void;
+  selectedOfferId: string | null;
+  onSelectOffer: (id: string) => void;
   onClose: () => void;
   onSendOffer: () => void;
 };

@@ -1,7 +1,9 @@
+
 export type ProductType = "sale" | "free" | "swap";
 
 export type Product = {
-  id: number;
+  id: string;
+  sellerId?: string;
   title: string;
   description: string;
   category: string;

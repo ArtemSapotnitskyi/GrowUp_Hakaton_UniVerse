@@ -1,27 +1,29 @@
 
 import {
-    Image,
-    KeyboardAvoidingView,
-    Modal,
-    Platform,
-    Pressable,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    View,
+  Image,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
 } from "react-native";
 
 import type { ProductType } from "../../types/product";
+import type { ListingImage } from "../../types/shop";
 
 type CreateListingModalProps = {
   visible: boolean;
   onClose: () => void;
   onPublish: () => void;
+  isPublishing: boolean;
 
   categories: readonly string[];
 
-  images: string[];
+  images: ListingImage[];
   onPickImages: () => void;
   onRemoveImage: (uri: string) => void;
 
@@ -55,6 +57,7 @@ export default function CreateListingModal({
   visible,
   onClose,
   onPublish,
+  isPublishing,
   categories,
   images,
   onPickImages,
@@ -95,6 +98,7 @@ export default function CreateListingModal({
             <Pressable
               style={styles.closeButton}
               onPress={onClose}
+              disabled={isPublishing}
             >
               <Text style={styles.closeButtonText}>×</Text>
             </Pressable>
@@ -108,19 +112,20 @@ export default function CreateListingModal({
             <Text style={styles.fieldLabel}>Photos</Text>
 
             <View style={styles.photoGrid}>
-              {images.map((uri) => (
+              {images.map((image) => (
                 <View
-                  key={uri}
+                  key={image.uri}
                   style={styles.selectedPhotoContainer}
                 >
                   <Image
-                    source={{ uri }}
+                    source={{ uri: image.uri }}
                     style={styles.selectedPhoto}
                   />
 
                   <Pressable
                     style={styles.removePhotoButton}
-                    onPress={() => onRemoveImage(uri)}
+                    onPress={() => onRemoveImage(image.uri)}
+                    disabled={isPublishing}
                   >
                     <Text style={styles.removePhotoText}>×</Text>
                   </Pressable>
@@ -131,6 +136,7 @@ export default function CreateListingModal({
                 <Pressable
                   style={styles.addPhotoButton}
                   onPress={onPickImages}
+                  disabled={isPublishing}
                 >
                   <Text style={styles.addPhotoIcon}>+</Text>
                   <Text style={styles.addPhotoText}>Add photo</Text>
@@ -145,6 +151,7 @@ export default function CreateListingModal({
               placeholderTextColor="#99938D"
               value={title}
               onChangeText={onChangeTitle}
+              editable={!isPublishing}
             />
 
             <Text style={styles.fieldLabel}>Description</Text>
@@ -156,6 +163,7 @@ export default function CreateListingModal({
               onChangeText={onChangeDescription}
               multiline
               textAlignVertical="top"
+              editable={!isPublishing}
             />
 
             <Text style={styles.fieldLabel}>Category</Text>
@@ -166,6 +174,7 @@ export default function CreateListingModal({
                   <Pressable
                     key={item}
                     onPress={() => onChangeCategory(item)}
+                    disabled={isPublishing}
                     style={[
                       styles.optionButton,
                       category === item && styles.optionButtonActive,
@@ -189,6 +198,7 @@ export default function CreateListingModal({
                 <Pressable
                   key={item}
                   onPress={() => onChangeType(item)}
+                  disabled={isPublishing}
                   style={[
                     styles.optionButton,
                     type === item && styles.optionButtonActive,
@@ -218,6 +228,7 @@ export default function CreateListingModal({
                     onChangePrice(value.replace(/[^0-9]/g, ""))
                   }
                   keyboardType="number-pad"
+                  editable={!isPublishing}
                 />
               </>
             )}
@@ -240,6 +251,7 @@ export default function CreateListingModal({
                 <Pressable
                   key={item}
                   onPress={() => onChangeCondition(item)}
+                  disabled={isPublishing}
                   style={[
                     styles.optionButton,
                     condition === item && styles.optionButtonActive,
@@ -264,6 +276,7 @@ export default function CreateListingModal({
               placeholderTextColor="#99938D"
               value={location}
               onChangeText={onChangeLocation}
+              editable={!isPublishing}
             />
 
             <Text style={styles.fieldLabel}>Contact phone number *</Text>
@@ -274,6 +287,7 @@ export default function CreateListingModal({
               value={phone}
               onChangeText={onChangePhone}
               keyboardType="phone-pad"
+              editable={!isPublishing}
             />
 
             <Text style={styles.phoneNote}>
@@ -281,11 +295,15 @@ export default function CreateListingModal({
             </Text>
 
             <Pressable
-              style={styles.actionButton}
+              style={[
+                styles.actionButton,
+                isPublishing && styles.actionButtonDisabled,
+              ]}
               onPress={onPublish}
+              disabled={isPublishing}
             >
               <Text style={styles.actionButtonText}>
-                Publish listing
+                {isPublishing ? "Publishing..." : "Publish listing"}
               </Text>
             </Pressable>
 
@@ -490,6 +508,9 @@ const styles = StyleSheet.create({
     elevation: 4,
     alignItems: "center",
     justifyContent: "center",
+  },
+  actionButtonDisabled: {
+    opacity: 0.6,
   },
   actionButtonText: {
     color: "#FFFFFF",

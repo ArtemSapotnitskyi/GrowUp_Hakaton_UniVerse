@@ -1,12 +1,14 @@
 
 import * as ImagePicker from "expo-image-picker";
+import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { Alert } from "react-native";
 
 import type { Dispatch, SetStateAction } from "react";
+import type { ListingImage } from "../types/shop";
 
 export default function useImagePicker(
-  images: string[],
-  setImages: Dispatch<SetStateAction<string[]>>
+  images: ListingImage[],
+  setImages: Dispatch<SetStateAction<ListingImage[]>>
 ) {
   const pickImages = async () => {
     const permission =
@@ -38,19 +40,43 @@ export default function useImagePicker(
     });
 
     if (!result.canceled) {
-      const selectedImages = result.assets.map(
-        (asset) => asset.uri
-      );
+      try {
+        const selectedImages: ListingImage[] = [];
 
-      setImages((previous) =>
-        [...previous, ...selectedImages].slice(0, 5)
-      );
+        for (const asset of result.assets) {
+          const renderedImage = await ImageManipulator.manipulate(
+            asset.uri,
+            { maxWidth: 1600, maxHeight: 1600 }
+          ).renderAsync();
+          const compressedImage = await renderedImage.saveAsync({
+            compress: 0.7,
+            format: SaveFormat.JPEG,
+          });
+
+          selectedImages.push({
+            uri: compressedImage.uri,
+            fileName: "photo.jpg",
+            mimeType: "image/jpeg",
+          });
+        }
+
+        setImages((previous) =>
+          [...previous, ...selectedImages].slice(0, 5)
+        );
+      } catch (error) {
+        Alert.alert(
+          "Photo processing failed",
+          error instanceof Error
+            ? error.message
+            : "Could not compress the selected photo."
+        );
+      }
     }
   };
 
   const removeImage = (uri: string) => {
     setImages((previous) =>
-      previous.filter((image) => image !== uri)
+      previous.filter((image) => image.uri !== uri)
     );
   };
 

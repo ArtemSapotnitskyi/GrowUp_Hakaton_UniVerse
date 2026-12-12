@@ -3,7 +3,7 @@ import type { Product } from "../types/product";
 
 export const initialProducts: Product[] = [
   {
-    id: 1,
+    id: "1",
     title: "Food package",
     description:
       "Unopened food products. I am moving out of the dormitory and do not need them anymore.",
@@ -19,7 +19,7 @@ export const initialProducts: Product[] = [
     phone: "+48 500 100 101",
   },
   {
-    id: 2,
+    id: "2",
     title: "Kitchen utensils",
     description: "Kitchen utensils. Everything is in good condition.",
     category: "Dorm",
@@ -34,14 +34,14 @@ export const initialProducts: Product[] = [
     phone: "+48 500 100 102",
   },
   {
-    id: 3,
+    id: "3",
     title: "University textbooks",
     description: "Several textbooks for university students.",
     category: "Study",
     price: 40,
     type: "sale",
     condition: "Used",
-    location: "Politechnika Śląska",
+    location: "Politechnika ÅšlÄ…ska",
     images: [
       "https://images.unsplash.com/photo-1544947950-fa07a98d237f?w=600",
     ],
@@ -49,7 +49,7 @@ export const initialProducts: Product[] = [
     phone: "+48 500 100 103",
   },
   {
-    id: 4,
+    id: "4",
     title: "Desk lamp",
     description: "Working desk lamp. Perfect for a dorm room.",
     category: "Dorm",
@@ -64,7 +64,7 @@ export const initialProducts: Product[] = [
     phone: "+48 500 100 104",
   },
   {
-    id: 5,
+    id: "5",
     title: "Winter clothes",
     description: "Warm clothes that I no longer need.",
     category: "Clothes",
@@ -79,14 +79,14 @@ export const initialProducts: Product[] = [
     phone: "+48 500 100 105",
   },
   {
-    id: 6,
+    id: "6",
     title: "Craft supplies",
     description: "Different materials for creative projects.",
     category: "Other",
     price: 15,
     type: "swap",
     condition: "New",
-    location: "Politechnika Śląska",
+    location: "Politechnika ÅšlÄ…ska",
     images: [
       "https://images.unsplash.com/photo-1452860606245-08befc0ff44b?w=600",
     ],
@@ -94,7 +94,7 @@ export const initialProducts: Product[] = [
     phone: "+48 500 100 106",
   },
   {
-    id: 7,
+    id: "7",
     title: "Desk organizer",
     description:
       "Organizer for books and stationery. I would like to exchange it for a desk lamp.",

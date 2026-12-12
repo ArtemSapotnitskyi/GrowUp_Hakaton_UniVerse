@@ -1,5 +1,6 @@
 
 import { useState } from "react";
+import axios from "axios";
 import {
   Alert,
   ScrollView,
@@ -42,21 +43,64 @@ import {
 } from "../utils/formatters";
 import { validateListing } from "../utils/validation";
 
-const FALLBACK_IMAGE =
-  "https://images.unsplash.com/photo-1542838132-92c53300491e?w=600";
+import {
+  uploadProductImages,
+} from "../../../services/shop.service";
+
+function getApiErrorMessage(error: unknown): string {
+  if (!axios.isAxiosError(error)) {
+    return error instanceof Error
+      ? error.message
+      : "An unexpected error occurred.";
+  }
+
+  if (!error.response) {
+    return `Could not reach the server (${error.message}). Check that the API is running and the phone is on the same network.`;
+  }
+
+  const { status, data } = error.response;
+
+  if (data && typeof data === "object") {
+    const responseData = data as Record<string, unknown>;
+    const errors = responseData.errors;
+
+    if (errors && typeof errors === "object") {
+      const messages = Object.values(errors)
+        .flatMap((value) => (Array.isArray(value) ? value : [value]))
+        .filter((value): value is string => typeof value === "string");
+
+      if (messages.length > 0) {
+        return `Request failed (${status}): ${messages.join(" ")}`;
+      }
+    }
+
+    if (typeof responseData.message === "string") {
+      return `Request failed (${status}): ${responseData.message}`;
+    }
+
+    if (typeof responseData.title === "string") {
+      return `Request failed (${status}): ${responseData.title}`;
+    }
+  }
+
+  return `The server rejected the request (HTTP ${status}).`;
+}
 
 export default function ShopScreen() {
   const { width } = useWindowDimensions();
 
-  // Products
   const {
     products,
     addProduct,
+    setProducts,
+    removeProduct,
     myProducts,
     swapProducts,
+    isLoading,
+    isCreating,
+    error,
   } = useProducts();
 
-  // Search and filters
   const {
     search,
     setSearch,
@@ -67,16 +111,13 @@ export default function ShopScreen() {
     filteredProducts,
   } = useProductFilters(products);
 
-  // Listing form
   const form = useListingForm();
 
-  // Image picker
   const { pickImages, removeImage } = useImagePicker(
     form.images,
     form.setImages
   );
 
-  // Exchange offers
   const {
     offerVisible,
     offerTarget,
@@ -87,7 +128,6 @@ export default function ShopScreen() {
     getSelectedOffer,
   } = useSwapOffers();
 
-  // Screen state
   const [activeTab, setActiveTab] =
     useState<ShopTab>("marketplace");
 
@@ -106,7 +146,9 @@ export default function ShopScreen() {
   const [newSwapProduct, setNewSwapProduct] =
     useState<Product | null>(null);
 
-  // Open create listing modal
+  const [deletingProductId, setDeletingProductId] =
+    useState<string | null>(null);
+
   const openCreateModal = () => {
     setCreateListingVisible(true);
   };
@@ -115,7 +157,6 @@ export default function ShopScreen() {
     setCreateListingVisible(false);
   };
 
-  // Open product details
   const openProductDetails = (product: Product) => {
     setSelectedProduct(product);
     setProductDetailsVisible(true);
@@ -126,7 +167,35 @@ export default function ShopScreen() {
     setSelectedProduct(null);
   };
 
-  // Start exchange offer
+  const deleteListing = async (product: Product) => {
+    try {
+      setDeletingProductId(product.id);
+      await removeProduct(product.id);
+      Alert.alert("Listing deleted", "Your listing has been removed.");
+    } catch (error) {
+      Alert.alert("Deletion failed", getApiErrorMessage(error));
+    } finally {
+      setDeletingProductId(null);
+    }
+  };
+
+  const confirmDeleteListing = (product: Product) => {
+    Alert.alert(
+      "Delete listing?",
+      `Are you sure you want to delete "${product.title}"? This cannot be undone.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: () => {
+            void deleteListing(product);
+          },
+        },
+      ]
+    );
+  };
+
   const startOffer = (product: Product) => {
     closeProductDetails();
 
@@ -152,7 +221,6 @@ export default function ShopScreen() {
     openOffer(product);
   };
 
-  // Send exchange offer
   const sendOffer = () => {
     if (!offerTarget || selectedOfferId === null) {
       Alert.alert(
@@ -184,8 +252,7 @@ export default function ShopScreen() {
     );
   };
 
-  // Publish listing
-  const publishListing = () => {
+  const publishListing = async () => {
     const validation = validateListing({
       title: form.title,
       description: form.description,
@@ -207,44 +274,61 @@ export default function ShopScreen() {
       return;
     }
 
-    const newProduct: Product = {
-      id: Date.now(),
-      title: form.title.trim(),
-      description: form.description.trim(),
-      category: form.category,
-      price:
-        form.type === "sale"
-          ? Number(form.price)
-          : 0,
-      type: form.type,
-      condition: form.condition,
-      location: form.location.trim(),
-      images:
-        form.images.length > 0
-          ? form.images
-          : [FALLBACK_IMAGE],
-      seller: "You",
-      phone: form.phone.trim(),
-    };
+    try {
+      const createdProduct = await addProduct({
+        title: form.title.trim(),
+        description: form.description.trim(),
+        category: form.category,
+        price: form.type === "sale" ? Number(form.price) : 0,
+        type: form.type,
+        condition: form.condition,
+        location: form.location.trim(),
+        phone: form.phone.trim(),
+      });
 
-    addProduct(newProduct);
+      let imagesUploaded = true;
+      let imageUploadError: unknown = null;
 
-    // Reset search and filters
-    setSearch("");
-    setSelectedCategory("All");
-    setSelectedFilter("all");
+      try {
+        const uploadedImages = await uploadProductImages(
+          createdProduct.id,
+          form.images
+        );
+        setProducts((currentProducts) =>
+          currentProducts.map((product) =>
+            product.id === createdProduct.id
+              ? { ...product, images: uploadedImages }
+              : product
+          )
+        );
+      } catch (error) {
+        imagesUploaded = false;
+        imageUploadError = error;
+      }
 
-    // Reset form and close modal
-    closeCreateModal();
-    form.resetForm();
+      setSearch("");
+      setSelectedCategory("All");
+      setSelectedFilter("all");
 
-    Alert.alert(
-      "Published",
-      "Your listing is now visible to students."
-    );
+      closeCreateModal();
+      form.resetForm();
+
+      if (imagesUploaded) {
+        Alert.alert(
+          "Published",
+          "Your listing and photos are now visible to students."
+        );
+      } else {
+        Alert.alert(
+          "Listing published",
+          `Your listing was created, but photo upload failed.${imageUploadError ? `\n\n${getApiErrorMessage(imageUploadError)}` : ""}`
+        );
+      }
+    } catch (error) {
+      Alert.alert("Publication failed", getApiErrorMessage(error));
+    }
   };
 
-  // Close exchange matches
   const closeSwapMatches = () => {
     setSwapMatchesVisible(false);
     setNewSwapProduct(null);
@@ -255,13 +339,11 @@ export default function ShopScreen() {
     );
   };
 
-  // Open offer from exchange matches
   const openOfferFromSwapModal = (product: Product) => {
     setSwapMatchesVisible(false);
     startOffer(product);
   };
 
-  // Product action
   const handleProductAction = (product: Product) => {
     if (product.type === "swap") {
       startOffer(product);
@@ -287,7 +369,6 @@ export default function ShopScreen() {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.content}
       >
-        {/* Tabs */}
         <View style={styles.tabs}>
           <Text
             style={[
@@ -333,7 +414,15 @@ export default function ShopScreen() {
               Latest listings
             </Text>
 
-            {filteredProducts.length > 0 ? (
+            {isLoading ? (
+              <Text style={styles.statusText}>
+                Loading products...
+              </Text>
+            ) : error ? (
+              <Text style={styles.errorText}>
+                {error}
+              </Text>
+            ) : filteredProducts.length > 0 ? (
               <ProductGrid
                 products={filteredProducts}
                 onProductPress={openProductDetails}
@@ -353,13 +442,23 @@ export default function ShopScreen() {
               Manage the products you have published.
             </Text>
 
-            {myProducts.length > 0 ? (
+            {isLoading ? (
+              <Text style={styles.statusText}>
+                Loading products...
+              </Text>
+            ) : error ? (
+              <Text style={styles.errorText}>
+                {error}
+              </Text>
+            ) : myProducts.length > 0 ? (
               myProducts.map((product) => (
                 <MyOfferCard
                   key={product.id}
                   product={product}
                   selected={false}
                   onPress={() => openProductDetails(product)}
+                  onDelete={() => confirmDeleteListing(product)}
+                  isDeleting={deletingProductId === product.id}
                 />
               ))
             ) : (
@@ -374,7 +473,6 @@ export default function ShopScreen() {
         )}
       </ScrollView>
 
-      {/* Create listing */}
       <CreateListingModal
         visible={createListingVisible}
         onClose={closeCreateModal}
@@ -400,9 +498,9 @@ export default function ShopScreen() {
         onChangeLocation={form.setLocation}
         phone={form.phone}
         onChangePhone={form.setPhone}
+        isPublishing={isCreating}
       />
 
-      {/* Product details */}
       <ProductDetailsModal
         visible={productDetailsVisible}
         product={selectedProduct}
@@ -413,7 +511,6 @@ export default function ShopScreen() {
         getTypeLabel={getTypeLabel}
       />
 
-      {/* Exchange matches */}
       <SwapMatchesModal
         visible={swapMatchesVisible}
         product={newSwapProduct}
@@ -422,7 +519,6 @@ export default function ShopScreen() {
         onProposeExchange={openOfferFromSwapModal}
       />
 
-      {/* Exchange offer */}
       <OfferModal
         visible={offerVisible}
         targetProduct={offerTarget}
@@ -469,6 +565,16 @@ const styles = StyleSheet.create({
     fontSize: 17,
     fontWeight: "800",
     marginBottom: 14,
+  },
+  statusText: {
+    color: "#77716B",
+    fontSize: 14,
+    marginVertical: 16,
+  },
+  errorText: {
+    color: "#C62828",
+    fontSize: 14,
+    marginVertical: 16,
   },
   myOffersTitle: {
     color: "#17161A",

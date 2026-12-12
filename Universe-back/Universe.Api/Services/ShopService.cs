@@ -273,6 +273,7 @@ public class ShopService : IShopService
         return new ProductResponse
         {
             Id = product.Id,
+            SellerId = product.SellerId,
             Title = product.Title,
             Description = product.Description,
             Category = product.Category,

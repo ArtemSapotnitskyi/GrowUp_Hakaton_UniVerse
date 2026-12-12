@@ -6,7 +6,7 @@ import type { Product } from "../types/product";
 export default function useSwapOffers() {
   const [offerVisible, setOfferVisible] = useState(false);
   const [offerTarget, setOfferTarget] = useState<Product | null>(null);
-  const [selectedOfferId, setSelectedOfferId] = useState<number | null>(
+  const [selectedOfferId, setSelectedOfferId] = useState<string | null>(
     null
   );
 
@@ -22,7 +22,7 @@ export default function useSwapOffers() {
     setSelectedOfferId(null);
   };
 
-  const selectOffer = (productId: number) => {
+  const selectOffer = (productId: string) => {
     setSelectedOfferId(productId);
   };
 
