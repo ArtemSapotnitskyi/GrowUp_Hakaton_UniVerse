@@ -30,6 +30,7 @@ builder.Services.AddValidatorsFromAssemblyContaining<Program>();
 builder.Services.AddScoped<IJwtService, JwtService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<ICoinService, CoinService>();
+builder.Services.AddScoped<IShopService, ShopService>();
 
 // Feature services (add team services below)
 
@@ -99,6 +100,8 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseCors("AllowAll");
+
+app.UseStaticFiles();
 
 app.UseAuthentication();
 app.UseAuthorization();

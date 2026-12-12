@@ -1,8 +1,10 @@
+
 using Microsoft.EntityFrameworkCore;
 using Universe.Api.Models.Universities;
 using Universe.Api.Models.Users;
 using Universe.Api.Models.Economy;
 using Universe.Api.Models.Common;
+using Universe.Api.Models.Shop;
 
 namespace Universe.Api.Data;
 
@@ -14,6 +16,8 @@ public partial class UniverseDbContext : DbContext
     public DbSet<User> Users => Set<User>();
     public DbSet<CoinTransaction> CoinTransactions => Set<CoinTransaction>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+    public DbSet<Product> Products => Set<Product>();
+    public DbSet<ProductImage> ProductImages => Set<ProductImage>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -32,9 +36,27 @@ public partial class UniverseDbContext : DbContext
         {
             entity.HasIndex(rt => rt.TokenHash).IsUnique();
             entity.HasOne(rt => rt.User)
-            .WithMany(u => u.RefreshTokens)
-            .HasForeignKey(rt => rt.UserId)
-            .OnDelete(DeleteBehavior.Cascade);
+                .WithMany(u => u.RefreshTokens)
+                .HasForeignKey(rt => rt.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<Product>(entity =>
+        {
+            entity.Property(p => p.Type).HasConversion<string>();
+
+            entity.HasOne(p => p.Seller)
+                .WithMany()
+                .HasForeignKey(p => p.SellerId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<ProductImage>(entity =>
+        {
+            entity.HasOne(i => i.Product)
+                .WithMany(p => p.Images)
+                .HasForeignKey(i => i.ProductId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
     }
 
