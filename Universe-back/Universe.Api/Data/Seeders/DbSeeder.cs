@@ -12,5 +12,6 @@ public static class DbSeeder
         await QuestSeeder.SeedAsync(db);
         await ScheduleSeeder.SeedAsync(db);
         await LeaderboardSeeder.SeedAsync(db);
+        await EventsSeeder.SeedAsync(db);
     }
 }
