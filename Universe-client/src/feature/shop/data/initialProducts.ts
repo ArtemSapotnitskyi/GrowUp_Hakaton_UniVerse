@@ -1,0 +1,112 @@
+
+import type { Product } from "../types/product";
+
+export const initialProducts: Product[] = [
+  {
+    id: 1,
+    title: "Food package",
+    description:
+      "Unopened food products. I am moving out of the dormitory and do not need them anymore.",
+    category: "Food",
+    price: 25,
+    type: "sale",
+    condition: "New",
+    location: "Student Dormitory",
+    images: [
+      "https://images.unsplash.com/photo-1542838132-92c53300491e?w=600",
+    ],
+    seller: "Alex",
+    phone: "+48 500 100 101",
+  },
+  {
+    id: 2,
+    title: "Kitchen utensils",
+    description: "Kitchen utensils. Everything is in good condition.",
+    category: "Dorm",
+    price: 0,
+    type: "free",
+    condition: "Good",
+    location: "Katowice",
+    images: [
+      "https://images.unsplash.com/photo-1556911220-bff31c812dba?w=600",
+    ],
+    seller: "Maria",
+    phone: "+48 500 100 102",
+  },
+  {
+    id: 3,
+    title: "University textbooks",
+    description: "Several textbooks for university students.",
+    category: "Study",
+    price: 40,
+    type: "sale",
+    condition: "Used",
+    location: "Politechnika Śląska",
+    images: [
+      "https://images.unsplash.com/photo-1544947950-fa07a98d237f?w=600",
+    ],
+    seller: "Daniel",
+    phone: "+48 500 100 103",
+  },
+  {
+    id: 4,
+    title: "Desk lamp",
+    description: "Working desk lamp. Perfect for a dorm room.",
+    category: "Dorm",
+    price: 30,
+    type: "sale",
+    condition: "Good",
+    location: "Student Dormitory",
+    images: [
+      "https://images.unsplash.com/photo-1507473885765-e6ed057f782c?w=600",
+    ],
+    seller: "Anna",
+    phone: "+48 500 100 104",
+  },
+  {
+    id: 5,
+    title: "Winter clothes",
+    description: "Warm clothes that I no longer need.",
+    category: "Clothes",
+    price: 0,
+    type: "free",
+    condition: "Good",
+    location: "Katowice",
+    images: [
+      "https://images.unsplash.com/photo-1489987707025-afc232f7ea0f?w=600",
+    ],
+    seller: "Mark",
+    phone: "+48 500 100 105",
+  },
+  {
+    id: 6,
+    title: "Craft supplies",
+    description: "Different materials for creative projects.",
+    category: "Other",
+    price: 15,
+    type: "swap",
+    condition: "New",
+    location: "Politechnika Śląska",
+    images: [
+      "https://images.unsplash.com/photo-1452860606245-08befc0ff44b?w=600",
+    ],
+    seller: "Sophie",
+    phone: "+48 500 100 106",
+  },
+  {
+    id: 7,
+    title: "Desk organizer",
+    description:
+      "Organizer for books and stationery. I would like to exchange it for a desk lamp.",
+    category: "Study",
+    price: 0,
+    type: "swap",
+    condition: "Good",
+    location: "Student Dormitory",
+    images: [
+      "https://images.unsplash.com/photo-1498050108023-c5249f4df085?w=600",
+    ],
+    seller: "Michael",
+    phone: "+48 500 100 107",
+  },
+];
