@@ -1,4 +1,4 @@
-import React, { useRef } from "react";
+import React, { useState, useRef } from "react";
 import { Alert, View, Text, ScrollView, Image, StyleSheet } from "react-native";
 import { useRouter } from "expo-router";
 import HeaderBar from "@/components/ui/HeaderBar/HeaderBar";
@@ -11,11 +11,13 @@ import {
 } from "../data/profileConfig";
 import { ProfileActionId } from "../types/index";
 import { useUserCoins } from "@/shared/hooks/useUserCoins";
+import NotificationsModal from "../components/NotificationsModal";
 
 export default function ProfileScreen() {
   const router = useRouter();
   const { coins } = useUserCoins();
   const isLoggingOutRef = useRef(false);
+  const [isNotificationsVisible, setIsNotificationsVisible] = useState(false);
   const user = MOCK_PROFILE_USER;
 
   const performLogout = async () => {
@@ -52,6 +54,8 @@ export default function ProfileScreen() {
         );
         break;
       case "notifications":
+        setIsNotificationsVisible(true);
+        break;
       case "privacy":
       case "report_problem":
       case "help_faq":
@@ -101,6 +105,10 @@ export default function ProfileScreen() {
           </View>
         ))}
       </ScrollView>
+      <NotificationsModal
+        visible={isNotificationsVisible}
+        onClose={() => setIsNotificationsVisible(false)}
+      />
     </View>
   );
 }
