@@ -1,5 +1,6 @@
 using System.Globalization;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using Universe.Api.Data;
 using Universe.Api.DTOs.Schedule;
 using Universe.Api.Models.Schedule;
@@ -73,6 +74,7 @@ public class ScheduleService : IScheduleService
         }
 
         var lesson = await _db.Lessons
+            .AsNoTracking()
             .FirstOrDefaultAsync(l => l.Id == lessonId && l.UniversityId == universityId.Value);
 
         if (lesson is null)
@@ -139,6 +141,33 @@ public class ScheduleService : IScheduleService
                 VerifiedLongitude = request.Longitude,
                 DistanceMeters = distanceMeters
             });
+
+            try
+            {
+                await _db.SaveChangesAsync();
+            }
+            catch (DbUpdateException ex) when (IsUniqueViolation(ex))
+            {
+                _db.ChangeTracker.Clear();
+
+                var updated = await _db.LessonCheckIns
+                    .Where(c => c.UserId == userId && c.LessonId == lessonId && c.CompletedAt == null)
+                    .ExecuteUpdateAsync(setters => setters
+                        .SetProperty(c => c.GeoVerifiedAt, nowUtc)
+                        .SetProperty(c => c.VerifiedLatitude, request.Latitude)
+                        .SetProperty(c => c.VerifiedLongitude, request.Longitude)
+                        .SetProperty(c => c.DistanceMeters, distanceMeters));
+
+                if (updated == 0)
+                {
+                    return (false, new VerifyLocationResponse
+                    {
+                        Verified = false,
+                        AllowedRadiusMeters = lesson.AllowedRadiusMeters,
+                        Message = "You have already checked in to this lesson."
+                    });
+                }
+            }
         }
         else
         {
@@ -146,9 +175,8 @@ public class ScheduleService : IScheduleService
             existingCheckIn.VerifiedLatitude = request.Latitude;
             existingCheckIn.VerifiedLongitude = request.Longitude;
             existingCheckIn.DistanceMeters = distanceMeters;
+            await _db.SaveChangesAsync();
         }
-
-        await _db.SaveChangesAsync();
 
         return (true, new VerifyLocationResponse
         {
@@ -171,12 +199,14 @@ public class ScheduleService : IScheduleService
             return (false, null, "User university not found.");
 
         var lesson = await _db.Lessons
+            .AsNoTracking()
             .FirstOrDefaultAsync(l => l.Id == lessonId && l.UniversityId == universityId.Value);
 
         if (lesson is null)
             return (false, null, "Lesson not found.");
 
         var checkIn = await _db.LessonCheckIns
+            .AsNoTracking()
             .FirstOrDefaultAsync(c => c.UserId == userId && c.LessonId == lessonId);
 
         if (checkIn is null)
@@ -196,14 +226,24 @@ public class ScheduleService : IScheduleService
         if (!lesson.CheckInQrCode.Equals(providedCode, StringComparison.OrdinalIgnoreCase))
             return (false, null, "Invalid classroom QR code for this lesson.");
 
-        checkIn.CompletedAt = nowUtc;
-        checkIn.CoinsAwarded = lesson.RewardCoins;
+        await using var tx = await _db.Database.BeginTransactionAsync();
+
+        var updatedRows = await _db.LessonCheckIns
+            .Where(c => c.UserId == userId && c.LessonId == lessonId && c.CompletedAt == null)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(c => c.CompletedAt, nowUtc)
+                .SetProperty(c => c.CoinsAwarded, lesson.RewardCoins));
+
+        if (updatedRows == 0)
+            return (false, null, "You have already checked in to this lesson.");
 
         var newBalance = await _coinService.AddCoinsAsync(
             userId,
             lesson.RewardCoins,
             $"Lesson check-in: {lesson.Title}",
             "Schedule");
+
+        await tx.CommitAsync();
 
         return (true, new ConfirmCheckInResponse
         {
@@ -258,6 +298,10 @@ public class ScheduleService : IScheduleService
             .Select(u => u.UniversityId)
             .FirstOrDefaultAsync();
     }
+
+    private static bool IsUniqueViolation(DbUpdateException ex) =>
+        ex.InnerException is PostgresException pg &&
+        pg.SqlState == PostgresErrorCodes.UniqueViolation;
 
     private static DateTime GetCampusLocalNow()
     {

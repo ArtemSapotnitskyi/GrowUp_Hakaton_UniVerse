@@ -549,7 +549,12 @@ namespace Universe.Api.Migrations
 
                     b.HasIndex("UniversityId");
 
-                    b.ToTable("Users");
+                    b.ToTable("Users", t =>
+                        {
+                            t.HasCheckConstraint("CK_Users_CoinsBalance_NonNegative", "\"CoinsBalance\" >= 0");
+
+                            t.HasCheckConstraint("CK_Users_TotalCoinsEarned_NonNegative", "\"TotalCoinsEarned\" >= 0");
+                        });
                 });
 
             modelBuilder.Entity("Universe.Api.Models.Announcements.Announcement", b =>

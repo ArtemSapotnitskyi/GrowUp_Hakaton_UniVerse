@@ -10,9 +10,11 @@ import {
   PROFILE_MENU_SECTIONS,
 } from "../data/profileConfig";
 import { ProfileActionId } from "../types/index";
+import { useUserCoins } from "@/shared/hooks/useUserCoins";
 
 export default function ProfileScreen() {
   const router = useRouter();
+  const { coins } = useUserCoins();
   const isLoggingOutRef = useRef(false);
   const user = MOCK_PROFILE_USER;
 
@@ -62,11 +64,7 @@ export default function ProfileScreen() {
 
   return (
     <View style={styles.root}>
-      <HeaderBar
-        title="My Profile"
-        coins={user.coins}
-        showProfileButton={false}
-      />
+      <HeaderBar title="My Profile" coins={coins} showProfileButton={false} />
 
       <ScrollView
         contentContainerStyle={styles.content}

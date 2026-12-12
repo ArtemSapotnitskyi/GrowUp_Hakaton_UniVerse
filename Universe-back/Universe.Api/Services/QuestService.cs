@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using Universe.Api.Data;
 using Universe.Api.DTOs.Quests;
 using Universe.Api.Models.Quests;
@@ -76,7 +77,6 @@ public class QuestService : IQuestService
         var list = await GetAllAsync(userId);
         if (list.Items.Count == 0) return null;
 
-        // Priority: featured unclaimed -> any unclaimed -> first quest
         return list.Items.FirstOrDefault(q => q.IsFeatured && !q.Claimed)
             ?? list.Items.FirstOrDefault(q => !q.Claimed)
             ?? list.Items.First();
@@ -92,6 +92,7 @@ public class QuestService : IQuestService
             return (false, null, "User university not found.");
 
         var quest = await _db.Quests
+            .AsNoTracking()
             .Include(q => q.Steps.OrderBy(s => s.Order))
             .FirstOrDefaultAsync(q => q.Id == questId && q.UniversityId == universityId.Value && q.IsActive);
 
@@ -99,6 +100,7 @@ public class QuestService : IQuestService
             return (false, null, "Quest not found.");
 
         var alreadyClaimed = await _db.UserQuestClaims
+            .AsNoTracking()
             .AnyAsync(c => c.UserId == userId && c.QuestId == questId);
 
         if (alreadyClaimed)
@@ -106,6 +108,7 @@ public class QuestService : IQuestService
 
         var stepIds = quest.Steps.Select(s => s.Id).ToList();
         var completedStepIds = await _db.UserQuestStepCompletions
+            .AsNoTracking()
             .Where(c => c.UserId == userId && stepIds.Contains(c.QuestStepId))
             .Select(c => c.QuestStepId)
             .ToHashSetAsync();
@@ -130,7 +133,6 @@ public class QuestService : IQuestService
         }
         else
         {
-            // Convenient for Check-In quests or simulator demo scans
             targetStep = quest.Steps.FirstOrDefault(s => !completedStepIds.Contains(s.Id));
             if (targetStep is null)
                 return (false, null, "All steps for this quest are already completed.");
@@ -146,7 +148,15 @@ public class QuestService : IQuestService
             CompletedAt = DateTime.UtcNow
         });
 
-        await _db.SaveChangesAsync();
+        try
+        {
+            await _db.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex) when (IsUniqueViolation(ex))
+        {
+            return (false, null, "This step is already completed.");
+        }
+
         completedStepIds.Add(targetStep.Id);
 
         return (true, MapToResponse(quest, completedStepIds, claimed: false), null);
@@ -161,6 +171,7 @@ public class QuestService : IQuestService
             return (false, null, "User university not found.");
 
         var quest = await _db.Quests
+            .AsNoTracking()
             .Include(q => q.Steps.OrderBy(s => s.Order))
             .FirstOrDefaultAsync(q => q.Id == questId && q.UniversityId == universityId.Value && q.IsActive);
 
@@ -168,6 +179,7 @@ public class QuestService : IQuestService
             return (false, null, "Quest not found.");
 
         var alreadyClaimed = await _db.UserQuestClaims
+            .AsNoTracking()
             .AnyAsync(c => c.UserId == userId && c.QuestId == questId);
 
         if (alreadyClaimed)
@@ -175,12 +187,15 @@ public class QuestService : IQuestService
 
         var stepIds = quest.Steps.Select(s => s.Id).ToList();
         var completedStepIds = await _db.UserQuestStepCompletions
+            .AsNoTracking()
             .Where(c => c.UserId == userId && stepIds.Contains(c.QuestStepId))
             .Select(c => c.QuestStepId)
             .ToHashSetAsync();
 
         if (completedStepIds.Count < quest.Steps.Count)
             return (false, null, "Complete all quest steps before claiming the reward.");
+
+        await using var tx = await _db.Database.BeginTransactionAsync();
 
         _db.UserQuestClaims.Add(new UserQuestClaim
         {
@@ -189,12 +204,22 @@ public class QuestService : IQuestService
             ClaimedAt = DateTime.UtcNow
         });
 
-        // CoinService shares the same DbContext and calls SaveChangesAsync atomically
+        try
+        {
+            await _db.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex) when (IsUniqueViolation(ex))
+        {
+            return (false, null, "Reward has already been claimed.");
+        }
+
         var newBalance = await _coinService.AddCoinsAsync(
             userId,
             quest.RewardCoins,
             $"Completed quest: {quest.Title}",
             "Quests");
+
+        await tx.CommitAsync();
 
         var response = new ClaimQuestRewardResponse
         {
@@ -255,6 +280,10 @@ public class QuestService : IQuestService
             .Select(u => u.UniversityId)
             .FirstOrDefaultAsync();
     }
+
+    private static bool IsUniqueViolation(DbUpdateException ex) =>
+        ex.InnerException is PostgresException pg &&
+        pg.SqlState == PostgresErrorCodes.UniqueViolation;
 
     private static QuestResponse MapToResponse(Quest quest, HashSet<Guid> completedStepIds, bool claimed)
     {

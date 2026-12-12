@@ -39,6 +39,12 @@ public partial class UniverseDbContext : DbContext
             entity.HasIndex(u => u.Email).IsUnique();
             entity.HasIndex(u => u.Login).IsUnique();
             entity.Property(u => u.Role).HasConversion<string>();
+
+            entity.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_Users_CoinsBalance_NonNegative", "\"CoinsBalance\" >= 0");
+                t.HasCheckConstraint("CK_Users_TotalCoinsEarned_NonNegative", "\"TotalCoinsEarned\" >= 0");
+            });
         });
 
         modelBuilder.Entity<RefreshToken>(entity =>
