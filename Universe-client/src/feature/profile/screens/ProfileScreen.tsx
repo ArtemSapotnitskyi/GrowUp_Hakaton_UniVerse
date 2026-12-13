@@ -1,24 +1,117 @@
-import React, { useState, useRef } from "react";
-import { Alert, View, Text, ScrollView, Image, StyleSheet } from "react-native";
-import { useRouter } from "expo-router";
+import React, { useCallback, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  Image,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { useFocusEffect, useRouter } from "expo-router";
 import HeaderBar from "@/components/ui/HeaderBar/HeaderBar";
 import { authService } from "@/services/auth.service";
+import { userStorage } from "@/services/storage/userStorage";
+import { useUserCoins } from "@/shared/hooks/useUserCoins";
 import ProfileMenuRow from "../components/ProfileMenuRow";
 import { ProfileAvatarPlaceholder } from "../components/ProfileIcons";
-import {
-  MOCK_PROFILE_USER,
-  PROFILE_MENU_SECTIONS,
-} from "../data/profileConfig";
-import { ProfileActionId } from "../types/index";
-import { useUserCoins } from "@/shared/hooks/useUserCoins";
 import NotificationsModal from "../components/NotificationsModal";
+import { PROFILE_MENU_SECTIONS } from "../data/profileConfig";
+import { ProfileActionId, ProfileUser } from "../types/index";
+
+interface RawUserProfile {
+  fullName?: string | null;
+  nickname?: string | null;
+  login?: string | null;
+  email?: string | null;
+  avatarUrl?: string | null;
+  faculty?: string | null;
+  groupCode?: string | null;
+  studyYear?: number | null;
+  coinsBalance?: number | null;
+}
+
+function mapToProfileUser(data: RawUserProfile): ProfileUser {
+  const fullName =
+    data.fullName?.trim() ||
+    data.nickname?.trim() ||
+    data.login?.trim() ||
+    "Student";
+
+  const academicParts = [
+    data.faculty?.trim(),
+    data.studyYear ? `Year ${data.studyYear}` : null,
+  ].filter(Boolean);
+
+  const subtitle =
+    academicParts.length > 0
+      ? academicParts.join(" · ")
+      : data.email?.trim() || undefined;
+
+  const meta = data.groupCode?.trim()
+    ? `Group: ${data.groupCode.trim()}`
+    : data.login?.trim()
+      ? `ID: ${data.login.trim()}`
+      : undefined;
+
+  return {
+    fullName,
+    subtitle,
+    meta,
+    avatarUrl: data.avatarUrl ?? null,
+  };
+}
 
 export default function ProfileScreen() {
   const router = useRouter();
-  const { coins } = useUserCoins();
+  const { coins, setCoins } = useUserCoins();
   const isLoggingOutRef = useRef(false);
   const [isNotificationsVisible, setIsNotificationsVisible] = useState(false);
-  const user = MOCK_PROFILE_USER;
+  const [user, setUser] = useState<ProfileUser | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  const loadProfile = useCallback(
+    async (isManualRefresh = false) => {
+      if (isManualRefresh) {
+        setIsRefreshing(true);
+      }
+
+      try {
+        if (!isManualRefresh) {
+          const cached = await userStorage.getUser();
+          if (cached) {
+            setUser(mapToProfileUser(cached));
+            if (typeof cached.coinsBalance === "number") {
+              setCoins(cached.coinsBalance);
+            }
+            setIsLoading(false);
+          }
+        }
+
+        const fresh = await authService.getMe();
+        setUser(mapToProfileUser(fresh));
+
+        if (typeof fresh.coinsBalance === "number") {
+          setCoins(fresh.coinsBalance);
+          await userStorage.updateCoins(fresh.coinsBalance);
+        }
+      } catch (error) {
+        console.warn("Failed to refresh profile:", error);
+      } finally {
+        setIsLoading(false);
+        setIsRefreshing(false);
+      }
+    },
+    [setCoins],
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      void loadProfile(false);
+    }, [loadProfile]),
+  );
 
   const performLogout = async () => {
     if (isLoggingOutRef.current) return;
@@ -73,21 +166,36 @@ export default function ProfileScreen() {
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefreshing}
+            onRefresh={() => void loadProfile(true)}
+            tintColor="#003C7D"
+          />
+        }
       >
         <View style={styles.userInfo}>
           <View style={styles.avatarContainer}>
-            {user.avatarUrl ? (
+            {user?.avatarUrl ? (
               <Image source={{ uri: user.avatarUrl }} style={styles.avatar} />
             ) : (
               <ProfileAvatarPlaceholder />
             )}
           </View>
 
-          <View style={styles.userTextInfo}>
-            <Text style={styles.fullName}>{user.fullName}</Text>
-            <Text style={styles.program}>{user.program}</Text>
-            <Text style={styles.studentId}>Student ID: {user.studentId}</Text>
-          </View>
+          {isLoading && !user ? (
+            <ActivityIndicator color="#003C7D" style={styles.loader} />
+          ) : (
+            <View style={styles.userTextInfo}>
+              <Text style={styles.fullName}>{user?.fullName ?? "Student"}</Text>
+              {user?.subtitle ? (
+                <Text style={styles.program}>{user.subtitle}</Text>
+              ) : null}
+              {user?.meta ? (
+                <Text style={styles.studentId}>{user.meta}</Text>
+              ) : null}
+            </View>
+          )}
         </View>
 
         {PROFILE_MENU_SECTIONS.map((section) => (
@@ -105,6 +213,7 @@ export default function ProfileScreen() {
           </View>
         ))}
       </ScrollView>
+
       <NotificationsModal
         visible={isNotificationsVisible}
         onClose={() => setIsNotificationsVisible(false)}
@@ -140,6 +249,9 @@ const styles = StyleSheet.create({
   avatar: {
     width: "100%",
     height: "100%",
+  },
+  loader: {
+    marginVertical: 12,
   },
   userTextInfo: {
     alignItems: "center",

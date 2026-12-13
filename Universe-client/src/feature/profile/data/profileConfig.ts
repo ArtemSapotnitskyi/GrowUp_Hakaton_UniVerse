@@ -1,11 +1,4 @@
-import { ProfileMenuSection, ProfileUser } from "../types/index";
-
-export const MOCK_PROFILE_USER: ProfileUser = {
-  fullName: "Maya Lindqvist",
-  program: "BSc Mathematics · Year 2",
-  studentId: "224470",
-  coins: 233,
-};
+import { ProfileMenuSection } from "../types/index";
 
 export const PROFILE_MENU_SECTIONS: ProfileMenuSection[] = [
   {

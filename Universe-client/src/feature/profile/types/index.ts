@@ -31,8 +31,7 @@ export interface ProfileMenuSection {
 
 export interface ProfileUser {
   fullName: string;
-  program: string;
-  studentId: string;
-  coins: number;
-  avatarUrl?: string;
+  subtitle?: string;
+  meta?: string;
+  avatarUrl?: string | null;
 }
