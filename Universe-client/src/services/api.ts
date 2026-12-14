@@ -3,7 +3,9 @@ import axios from "axios";
 import { getAccessToken } from "./token.service";
 
 export const api = axios.create({
-  baseURL: "http://192.168.137.1:5032/api",
+  baseURL:
+    process.env.EXPO_PUBLIC_API_URL ??
+    "http://10.205.181.139:5032/api",
   headers: {
     "Content-Type": "application/json",
   },

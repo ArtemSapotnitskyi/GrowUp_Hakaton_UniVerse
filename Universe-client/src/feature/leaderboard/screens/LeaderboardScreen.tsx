@@ -1,60 +1,173 @@
-import React, { useCallback, useState } from "react";
-import { View, Text, ScrollView, Pressable, StyleSheet } from "react-native";
+import React, { useCallback, useMemo, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  getLeaderboardErrorMessage,
+  LeaderboardData,
+  LeaderboardEntryDto,
+  leaderboardService,
+} from "@/services/leaderboard.service";
 import SeasonTimer from "../components/SeasonTimer";
 import LeaderboardPodium from "../components/LeaderboardPodium";
 import LeaderboardRow from "../components/LeaderboardRow";
 import LeaderboardProfileModal from "../components/LeaderboardProfileModal";
 import { BackIcon } from "../components/LeaderboardShared";
-import {
-  MOCK_CURRENT_USER_STATS,
-  MOCK_LEADERBOARD,
-  SEASON_END_DATE,
-} from "../data/seed";
 import { LeaderboardEntry, PublicLeaderboardProfile } from "../types/index";
+
+function mapEntry(dto: LeaderboardEntryDto): LeaderboardEntry {
+  return {
+    id: dto.userId,
+    rank: dto.rank,
+    userName: dto.userName,
+    coins: dto.coins.toLocaleString("en-US"),
+    avatarUrl: dto.avatarUrl,
+    isCurrentUser: dto.isCurrentUser,
+  };
+}
 
 export default function LeaderboardScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const hasLoadedRef = useRef(false);
+  const isSubmittingRef = useRef(false);
 
-  const [publicProfile, setPublicProfile] =
-    useState<PublicLeaderboardProfile | null>(null);
+  const [leaderboard, setLeaderboard] = useState<LeaderboardData | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [isModalVisible, setIsModalVisible] = useState(false);
+
+  const loadLeaderboard = useCallback(
+    async (options?: {
+      showSpinner?: boolean;
+      openJoinModalIfNeeded?: boolean;
+      isActive?: () => boolean;
+    }) => {
+      const canUpdate = () => (options?.isActive ? options.isActive() : true);
+
+      if (options?.showSpinner) setIsLoading(true);
+
+      try {
+        const data = await leaderboardService.getLeaderboard();
+        if (!canUpdate()) return;
+
+        setLeaderboard(data);
+        hasLoadedRef.current = true;
+
+        if (options?.openJoinModalIfNeeded && !data.hasJoined) {
+          setIsModalVisible(true);
+        }
+      } catch (err) {
+        if (!canUpdate()) return;
+        Alert.alert(
+          "Could not load leaderboard",
+          getLeaderboardErrorMessage(err),
+        );
+      } finally {
+        if (!canUpdate()) return;
+        setIsLoading(false);
+        setIsRefreshing(false);
+      }
+    },
+    [],
+  );
 
   useFocusEffect(
     useCallback(() => {
-      if (!publicProfile) {
-        setIsModalVisible(true);
-      }
-    }, [publicProfile]),
+      let active = true;
+      void loadLeaderboard({
+        showSpinner: !hasLoadedRef.current,
+        openJoinModalIfNeeded: true,
+        isActive: () => active,
+      });
+
+      return () => {
+        active = false;
+      };
+    }, [loadLeaderboard]),
   );
 
-  const handleProfileSubmit = (profile: PublicLeaderboardProfile) => {
-    setPublicProfile(profile);
-    setIsModalVisible(false);
+  const handleRefresh = () => {
+    setIsRefreshing(true);
+    void loadLeaderboard();
+  };
+
+  const handleProfileSubmit = async (profile: PublicLeaderboardProfile) => {
+    if (isSubmittingRef.current) return;
+    isSubmittingRef.current = true;
+
+    const isEdit = Boolean(leaderboard?.hasJoined);
+
+    try {
+      if (isEdit) {
+        await leaderboardService.updateProfile(profile);
+      } else {
+        await leaderboardService.join(profile);
+      }
+
+      setIsModalVisible(false);
+      await loadLeaderboard();
+    } catch (err) {
+      Alert.alert(
+        isEdit ? "Could not update profile" : "Could not join leaderboard",
+        getLeaderboardErrorMessage(err),
+      );
+    } finally {
+      isSubmittingRef.current = false;
+    }
   };
 
   const handleModalCancel = () => {
     setIsModalVisible(false);
-    if (!publicProfile) {
+    if (!leaderboard?.hasJoined) {
       router.back();
     }
   };
 
-  const topThree = MOCK_LEADERBOARD.slice(0, 3);
-  const restOfList = MOCK_LEADERBOARD.slice(3);
+  const publicProfile = useMemo<PublicLeaderboardProfile | null>(() => {
+    if (!leaderboard?.currentUserProfile) return null;
+    return {
+      userName: leaderboard.currentUserProfile.userName,
+      avatarUrl: leaderboard.currentUserProfile.avatarUrl,
+    };
+  }, [leaderboard]);
 
-  const currentUserEntry: LeaderboardEntry | null = publicProfile
-    ? {
-        id: MOCK_CURRENT_USER_STATS.id,
-        rank: MOCK_CURRENT_USER_STATS.rank,
-        coins: MOCK_CURRENT_USER_STATS.coins,
-        userName: publicProfile.userName,
-        avatarUrl: publicProfile.avatarUrl,
-        isCurrentUser: true,
-      }
-    : null;
+  const topThree = useMemo(
+    () => (leaderboard?.topThree ?? []).map(mapEntry),
+    [leaderboard],
+  );
+
+  const restOfList = useMemo(
+    () => (leaderboard?.entries ?? []).slice(3).map(mapEntry),
+    [leaderboard],
+  );
+
+  const currentUserEntry = useMemo(
+    () =>
+      leaderboard?.currentUserEntry
+        ? mapEntry(leaderboard.currentUserEntry)
+        : null,
+    [leaderboard],
+  );
+
+  const seasonEndDate = useMemo(
+    () =>
+      leaderboard?.seasonEndsAt
+        ? new Date(leaderboard.seasonEndsAt)
+        : new Date(),
+    [leaderboard?.seasonEndsAt],
+  );
+
+  const totalParticipants = leaderboard?.totalParticipants ?? 0;
 
   return (
     <View style={styles.root}>
@@ -75,36 +188,56 @@ export default function LeaderboardScreen() {
         <View style={styles.headerSpacer} />
       </View>
 
-      <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-      >
-        <View style={styles.timerWrap}>
-          <SeasonTimer endDate={SEASON_END_DATE} />
+      {isLoading && !leaderboard ? (
+        <View style={styles.loaderWrap}>
+          <ActivityIndicator size="small" color="#003C7D" />
         </View>
-
-        <View style={styles.podiumWrap}>
-          <LeaderboardPodium topThree={topThree} />
-        </View>
-
-        <View style={styles.listSection}>
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>All rankings</Text>
-            <View style={styles.countPill}>
-              <Text style={styles.countPillText}>
-                {MOCK_LEADERBOARD.length} students
-              </Text>
+      ) : (
+        <ScrollView
+          style={styles.scroll}
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl
+              refreshing={isRefreshing}
+              onRefresh={handleRefresh}
+              tintColor="#003C7D"
+            />
+          }
+        >
+          {leaderboard?.seasonEndsAt && (
+            <View style={styles.timerWrap}>
+              <SeasonTimer endDate={leaderboard.seasonEndsAt} />
             </View>
-          </View>
+          )}
 
-          <View style={styles.listStack}>
-            {restOfList.map((entry) => (
-              <LeaderboardRow key={entry.id} item={entry} />
-            ))}
-          </View>
-        </View>
-      </ScrollView>
+          {topThree.length > 0 && (
+            <View style={styles.podiumWrap}>
+              <LeaderboardPodium topThree={topThree} />
+            </View>
+          )}
+
+          {restOfList.length > 0 && (
+            <View style={styles.listSection}>
+              <View style={styles.sectionHeader}>
+                <Text style={styles.sectionTitle}>All rankings</Text>
+                <View style={styles.countPill}>
+                  <Text style={styles.countPillText}>
+                    {totalParticipants}{" "}
+                    {totalParticipants === 1 ? "student" : "students"}
+                  </Text>
+                </View>
+              </View>
+
+              <View style={styles.listStack}>
+                {restOfList.map((entry) => (
+                  <LeaderboardRow key={entry.id} item={entry} />
+                ))}
+              </View>
+            </View>
+          )}
+        </ScrollView>
+      )}
 
       {currentUserEntry && (
         <View
@@ -123,7 +256,7 @@ export default function LeaderboardScreen() {
 
       <LeaderboardProfileModal
         visible={isModalVisible}
-        mode={publicProfile ? "edit" : "create"}
+        mode={leaderboard?.hasJoined ? "edit" : "create"}
         initialProfile={publicProfile}
         onSubmit={handleProfileSubmit}
         onCancel={handleModalCancel}
@@ -164,6 +297,11 @@ const styles = StyleSheet.create({
   },
   headerSpacer: {
     width: 40,
+  },
+  loaderWrap: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
   },
   scroll: {
     flex: 1,

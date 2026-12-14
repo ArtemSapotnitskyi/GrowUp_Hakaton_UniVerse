@@ -1,7 +1,11 @@
 
+import { useEffect, useRef, useState } from "react";
 import {
+  Animated,
   Image,
   Modal,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
   Platform,
   Pressable,
   ScrollView,
@@ -22,6 +26,11 @@ type ProductDetailsModalProps = {
   getTypeLabel: (type: Product["type"]) => string;
 };
 
+const DOT_SLOT_WIDTH = 19;
+const DOT_SIZE = 7;
+const DOT_CENTER_OFFSET = (DOT_SLOT_WIDTH - DOT_SIZE) / 2;
+const CONNECTED_WIDTH = 26;
+
 export default function ProductDetailsModal({
   visible,
   product,
@@ -31,6 +40,115 @@ export default function ProductDetailsModal({
   getPriceLabel,
   getTypeLabel,
 }: ProductDetailsModalProps) {
+  const [imageRatios, setImageRatios] = useState<Record<string, number>>({});
+  const [activeImageIndex, setActiveImageIndex] = useState(0);
+
+  const scrollX = useRef(new Animated.Value(0)).current;
+
+  const imageUris = product?.images ?? [];
+  const imageKey = imageUris.join("|");
+
+  useEffect(() => {
+    let cancelled = false;
+
+    setImageRatios({});
+    setActiveImageIndex(0);
+    scrollX.setValue(0);
+
+    imageUris.forEach((uri) => {
+      Image.getSize(
+        uri,
+        (width, height) => {
+          if (!cancelled && height > 0) {
+            setImageRatios((previous) => ({
+              ...previous,
+              [uri]: width / height,
+            }));
+          }
+        },
+        () => {
+          // Keep the default aspect ratio if dimensions cannot be loaded.
+        }
+      );
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [imageKey]);
+
+  const currentImageRatio =
+    imageRatios[imageUris[activeImageIndex]] ?? 4 / 3;
+
+  const galleryHeight = Math.min(
+    420,
+    Math.max(180, imageWidth / currentImageRatio)
+  );
+
+  const safeImageWidth = Math.max(imageWidth, 1);
+
+  // Convert the scroll position into the current page position.
+  const pageProgress =
+    imageUris.length > 1
+      ? scrollX.interpolate({
+          inputRange: imageUris.map(
+            (_, index) => index * safeImageWidth
+          ),
+          outputRange: imageUris.map((_, index) => index),
+          extrapolate: "clamp",
+        })
+      : scrollX.interpolate({
+          inputRange: [0, 1],
+          outputRange: [0, 0],
+        });
+
+  // The indicator expands between two dots and shrinks at each page.
+  const indicatorInputRange: number[] = [];
+  const indicatorOutputRange: number[] = [];
+
+  if (imageUris.length > 1) {
+    for (let step = 0; step <= (imageUris.length - 1) * 2; step++) {
+      indicatorInputRange.push(step / 2);
+      indicatorOutputRange.push(
+        step % 2 === 0 ? DOT_SIZE : CONNECTED_WIDTH
+      );
+    }
+  }
+
+  const indicatorWidth =
+    imageUris.length > 1
+      ? pageProgress.interpolate({
+          inputRange: indicatorInputRange,
+          outputRange: indicatorOutputRange,
+          extrapolate: "clamp",
+        })
+      : DOT_SIZE;
+
+  const indicatorTranslateX = Animated.subtract(
+    Animated.add(
+      Animated.multiply(pageProgress, DOT_SLOT_WIDTH),
+      DOT_CENTER_OFFSET
+    ),
+    Animated.divide(
+      Animated.subtract(indicatorWidth, DOT_SIZE),
+      2
+    )
+  );
+
+  const handleGalleryScroll = (
+    event: NativeSyntheticEvent<NativeScrollEvent>
+  ) => {
+    const offsetX = event.nativeEvent.contentOffset.x;
+    const index = Math.round(offsetX / safeImageWidth);
+
+    const nextIndex = Math.max(
+      0,
+      Math.min(index, imageUris.length - 1)
+    );
+
+    setActiveImageIndex(nextIndex);
+  };
+
   return (
     <Modal
       visible={visible}
@@ -57,29 +175,104 @@ export default function ProductDetailsModal({
                 showsVerticalScrollIndicator={false}
                 contentContainerStyle={styles.content}
               >
-                <View
-                  style={[
-                    styles.imageContainer,
-                    { width: imageWidth },
-                  ]}
-                >
-                  <Image
-                    source={{ uri: product.images[0] }}
-                    style={styles.image}
-                    resizeMode="cover"
-                  />
-
+                <View style={styles.galleryWrapper}>
                   <View
                     style={[
-                      styles.priceBadge,
-                      product.type === "free" && styles.freeBadge,
-                      product.type === "swap" && styles.swapBadge,
+                      styles.gallery,
+                      {
+                        width: imageWidth,
+                        height: galleryHeight,
+                      },
                     ]}
                   >
-                    <Text style={styles.priceBadgeText}>
-                      {getPriceLabel(product)}
-                    </Text>
+                    <Animated.ScrollView
+                      key={imageKey}
+                      horizontal
+                      pagingEnabled
+                      showsHorizontalScrollIndicator={false}
+                      scrollEventThrottle={16}
+                      onScroll={Animated.event(
+                        [
+                          {
+                            nativeEvent: {
+                              contentOffset: {
+                                x: scrollX,
+                              },
+                            },
+                          },
+                        ],
+                        {
+                          useNativeDriver: false,
+                        }
+                      )}
+                      onMomentumScrollEnd={handleGalleryScroll}
+                      onScrollEndDrag={handleGalleryScroll}
+                    >
+                      {product.images.map((uri, index) => (
+                        <View
+                          key={`${uri}-${index}`}
+                          style={[
+                            styles.imageContainer,
+                            {
+                              width: imageWidth,
+                              height: galleryHeight,
+                            },
+                          ]}
+                        >
+                          <Image
+                            source={{ uri }}
+                            style={styles.image}
+                            resizeMode="contain"
+                          />
+                        </View>
+                      ))}
+                    </Animated.ScrollView>
+
+                    <View
+                      style={[
+                        styles.priceBadge,
+                        product.type === "free" && styles.freeBadge,
+                        product.type === "swap" && styles.swapBadge,
+                      ]}
+                    >
+                      <Text style={styles.priceBadgeText}>
+                        {getPriceLabel(product)}
+                      </Text>
+                    </View>
+
+                    {product.images.length > 1 && (
+                      <View style={styles.imageCounter}>
+                        <Text style={styles.imageCounterText}>
+                          {activeImageIndex + 1} / {product.images.length}
+                        </Text>
+                      </View>
+                    )}
                   </View>
+
+                  {product.images.length > 1 && (
+                    <View style={styles.pagination}>
+                      {product.images.map((_, index) => (
+                        <View
+                          key={index}
+                          style={styles.paginationSlot}
+                        >
+                          <View style={styles.paginationDot} />
+                        </View>
+                      ))}
+
+                      <Animated.View
+                        style={[
+                          styles.activePaginationIndicator,
+                          {
+                            width: indicatorWidth,
+                            transform: [
+                              { translateX: indicatorTranslateX },
+                            ],
+                          },
+                        ]}
+                      />
+                    </View>
+                  )}
                 </View>
 
                 <View style={styles.titleRow}>
@@ -207,12 +400,19 @@ const styles = StyleSheet.create({
   content: {
     paddingBottom: 15,
   },
-  imageContainer: {
-    height: 230,
+  galleryWrapper: {
+    alignItems: "center",
+  },
+  gallery: {
     position: "relative",
     alignSelf: "center",
-    backgroundColor: "#EAE7E0",
+    backgroundColor: "#F6F5F0",
     overflow: "hidden",
+  },
+  imageContainer: {
+    justifyContent: "center",
+    alignItems: "center",
+    backgroundColor: "#F6F5F0",
   },
   image: {
     width: "100%",
@@ -237,6 +437,48 @@ const styles = StyleSheet.create({
     color: "#FFFFFF",
     fontSize: 12,
     fontWeight: "800",
+  },
+  imageCounter: {
+    position: "absolute",
+    right: 12,
+    bottom: 12,
+    backgroundColor: "rgba(23,22,26,0.65)",
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 20,
+  },
+  imageCounterText: {
+    color: "#FFFFFF",
+    fontSize: 11,
+    fontWeight: "700",
+  },
+  pagination: {
+    flexDirection: "row",
+    justifyContent: "center",
+    alignItems: "center",
+    paddingTop: 14,
+    height: 22,
+    position: "relative",
+  },
+  paginationSlot: {
+    width: DOT_SLOT_WIDTH,
+    height: 8,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  paginationDot: {
+    width: DOT_SIZE,
+    height: DOT_SIZE,
+    borderRadius: DOT_SIZE / 2,
+    backgroundColor: "#C9C6C0",
+  },
+  activePaginationIndicator: {
+    position: "absolute",
+    left: 0,
+    top: 14,
+    height: DOT_SIZE,
+    borderRadius: DOT_SIZE / 2,
+    backgroundColor: "#003C7D",
   },
   titleRow: {
     flexDirection: "row",

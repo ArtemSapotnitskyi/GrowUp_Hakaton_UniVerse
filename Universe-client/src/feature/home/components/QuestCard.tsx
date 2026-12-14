@@ -66,6 +66,18 @@ const QrIcon = () => (
   </Svg>
 );
 
+const CheckIcon = () => (
+  <Svg width={15} height={15} viewBox="0 0 24 24" fill="none">
+    <Path
+      d="M5 12.5L9.5 17L19 7.5"
+      stroke="#1E6B3A"
+      strokeWidth={2.5}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </Svg>
+);
+
 const MEDALS = [
   { rank: "1", backgroundColor: "#F0BE45" },
   { rank: "2", backgroundColor: "#D5D8DE" },
@@ -76,16 +88,32 @@ export default function QuestCard({
   quest,
   leaderboard,
   onActionPress,
+  onQuestPress,
   onLeaderboardPress,
 }: QuestCardProps) {
   const router = useRouter();
 
   const safeTotal = Math.max(1, quest.totalSteps);
   const safeCompleted = Math.min(Math.max(0, quest.completedSteps), safeTotal);
-  const progressText =
-    quest.progressLabel ?? `${safeCompleted} of ${safeTotal} found`;
+  const isClaimed = Boolean(quest.claimed);
+  const isReadyToClaim = safeCompleted >= safeTotal && !isClaimed;
+
+  const progressText = isClaimed
+    ? `${safeTotal} of ${safeTotal} completed`
+    : isReadyToClaim
+      ? "Ready to claim"
+      : (quest.progressLabel ?? `${safeCompleted} of ${safeTotal} found`);
 
   const formattedLeaderCoins = leaderboard.leaderCoins.toLocaleString("en-US");
+
+  const handleQuestPress = () => {
+    if (onQuestPress) {
+      onQuestPress();
+      return;
+    }
+
+    router.navigate("/(main)/quest" as Href);
+  };
 
   const handleLeaderboardPress = () => {
     if (onLeaderboardPress) {
@@ -98,62 +126,111 @@ export default function QuestCard({
 
   return (
     <View style={styles.card}>
-      {/* Quest Header */}
-      <View style={styles.headerRow}>
-        <View style={styles.iconBox}>
-          <BookIcon />
+      {/* Entire Quest Area is tappable */}
+      <Pressable
+        onPress={handleQuestPress}
+        accessibilityRole="button"
+        accessibilityLabel={`Open quest ${quest.title}`}
+        style={({ pressed }) => [pressed && styles.sectionPressed]}
+      >
+        {/* Quest Header */}
+        <View style={styles.headerRow}>
+          <View style={styles.iconBox}>
+            <BookIcon />
+          </View>
+
+          <View style={styles.headerText}>
+            <Text style={styles.questTitle} numberOfLines={1}>
+              {quest.title}
+            </Text>
+            <Text style={styles.questSubtitle} numberOfLines={1}>
+              {quest.description}
+            </Text>
+          </View>
+
+          <View style={styles.rewardPill}>
+            <CoinIcon />
+            <Text style={styles.rewardText}>+{quest.rewardCoins}</Text>
+          </View>
         </View>
 
-        <View style={styles.headerText}>
-          <Text style={styles.questTitle} numberOfLines={1}>
-            {quest.title}
-          </Text>
-          <Text style={styles.questSubtitle} numberOfLines={1}>
-            {quest.description}
-          </Text>
+        {/* Segmented Progress Bar */}
+        <View style={styles.progressRow}>
+          {Array.from({ length: safeTotal }).map((_, index) => {
+            const isFilled = index < safeCompleted;
+            return (
+              <View
+                key={index}
+                style={[
+                  styles.progressSegment,
+                  isFilled && styles.progressSegmentFilled,
+                  isClaimed && styles.progressSegmentClaimed,
+                ]}
+              />
+            );
+          })}
         </View>
 
-        <View style={styles.rewardPill}>
-          <CoinIcon />
-          <Text style={styles.rewardText}>+{quest.rewardCoins}</Text>
-        </View>
-      </View>
+        {/* Quest Action Row */}
+        <View style={styles.actionRow}>
+          <Text style={styles.progressLabel}>{progressText}</Text>
 
-      {/* Segmented Progress Bar */}
-      <View style={styles.progressRow}>
-        {Array.from({ length: safeTotal }).map((_, index) => {
-          const isFilled = index < safeCompleted;
-          return (
-            <View
-              key={index}
-              style={[
-                styles.progressSegment,
-                isFilled && styles.progressSegmentFilled,
+          {isClaimed ? (
+            <View style={styles.claimedPill}>
+              <CheckIcon />
+              <Text style={styles.claimedText}>Claimed</Text>
+            </View>
+          ) : isReadyToClaim ? (
+            <Pressable
+              onPress={(e) => {
+                e.stopPropagation();
+                onActionPress(quest.id);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={`Claim ${quest.rewardCoins} coins`}
+              style={({ pressed }) => [
+                styles.claimBtn,
+                pressed && styles.pressed,
               ]}
-            />
-          );
-        })}
-      </View>
-
-      {/* Quest Action Row */}
-      <View style={styles.actionRow}>
-        <Text style={styles.progressLabel}>{progressText}</Text>
-
-        <Pressable
-          onPress={() => onActionPress(quest.id)}
-          accessibilityRole="button"
-          accessibilityLabel={quest.actionLabel}
-          style={({ pressed }) => [styles.scanBtn, pressed && styles.pressed]}
-        >
-          <QrIcon />
-          <Text style={styles.scanBtnText}>{quest.actionLabel}</Text>
-        </Pressable>
-      </View>
+            >
+              <Text style={styles.claimBtnText}>
+                Claim +{quest.rewardCoins}
+              </Text>
+            </Pressable>
+          ) : (
+            <Pressable
+              onPress={(e) => {
+                e.stopPropagation();
+                onActionPress(quest.id);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={quest.actionLabel}
+              style={({ pressed }) => [
+                styles.scanBtn,
+                pressed && styles.pressed,
+              ]}
+            >
+              <QrIcon />
+              <Text style={styles.scanBtnText}>{quest.actionLabel}</Text>
+            </Pressable>
+          )}
+        </View>
+      </Pressable>
 
       <View style={styles.divider} />
 
       {/* Campus Leaderboard Row */}
-      <View style={styles.leaderboardRow}>
+      <Pressable
+        onPress={handleLeaderboardPress}
+        accessibilityRole="button"
+        accessibilityLabel={
+          leaderboard.isJoined ? "View leaderboard" : "Join leaderboard"
+        }
+        style={({ pressed }) => [
+          styles.leaderboardRow,
+          pressed && styles.sectionPressed,
+        ]}
+      >
         <View style={styles.medalsGroup}>
           {MEDALS.map((medal, index) => (
             <View
@@ -178,19 +255,12 @@ export default function QuestCard({
           </Text>
         </View>
 
-        <Pressable
-          onPress={handleLeaderboardPress}
-          accessibilityRole="button"
-          accessibilityLabel={
-            leaderboard.isJoined ? "View leaderboard" : "Join leaderboard"
-          }
-          style={({ pressed }) => [styles.joinBtn, pressed && styles.pressed]}
-        >
+        <View style={styles.joinBtn}>
           <Text style={styles.joinBtnText}>
             {leaderboard.isJoined ? "View" : "Join"}
           </Text>
-        </Pressable>
-      </View>
+        </View>
+      </Pressable>
     </View>
   );
 }
@@ -200,6 +270,9 @@ const styles = StyleSheet.create({
     backgroundColor: "#FFFFFF",
     borderRadius: 24,
     padding: 18,
+  },
+  sectionPressed: {
+    opacity: 0.86,
   },
   headerRow: {
     flexDirection: "row",
@@ -258,6 +331,9 @@ const styles = StyleSheet.create({
   progressSegmentFilled: {
     backgroundColor: "#003C7D",
   },
+  progressSegmentClaimed: {
+    backgroundColor: "#1E6B3A",
+  },
   actionRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -282,6 +358,33 @@ const styles = StyleSheet.create({
     fontFamily: "Onest_600SemiBold",
     fontSize: 15,
     color: "#17161A",
+  },
+  claimBtn: {
+    backgroundColor: "#8A1C33",
+    height: 44,
+    paddingHorizontal: 20,
+    borderRadius: 15,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  claimBtnText: {
+    fontFamily: "Onest_700Bold",
+    fontSize: 15,
+    color: "#FFFFFF",
+  },
+  claimedPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: "#E8F5EC",
+    height: 38,
+    paddingHorizontal: 14,
+    borderRadius: 999,
+  },
+  claimedText: {
+    fontFamily: "Onest_700Bold",
+    fontSize: 14,
+    color: "#1E6B3A",
   },
   divider: {
     height: 1,

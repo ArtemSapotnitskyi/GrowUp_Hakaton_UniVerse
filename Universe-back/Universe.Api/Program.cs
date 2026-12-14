@@ -33,6 +33,12 @@ builder.Services.AddScoped<ICoinService, CoinService>();
 builder.Services.AddScoped<IShopService, ShopService>();
 
 // Feature services (add team services below)
+builder.Services.AddScoped<IAnnouncementService, AnnouncementService>();
+builder.Services.AddScoped<IQuestService, QuestService>();
+builder.Services.AddScoped<IScheduleService, ScheduleService>();
+builder.Services.AddScoped<ILeaderboardService, LeaderboardService>();
+builder.Services.AddScoped<EventsService>();
+builder.Services.AddHostedService<EventsRewardWorker>();
 
 // JWT authentication
 var jwtKey = builder.Configuration["Jwt:Key"]

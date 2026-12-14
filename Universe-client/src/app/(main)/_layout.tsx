@@ -11,6 +11,7 @@ export default function MainLayout() {
       <Tabs.Screen name="shop" />
       <Tabs.Screen name="profile" />
       <Tabs.Screen name="leaderboard" />
+      <Tabs.Screen name="quest" />
     </Tabs>
   );
 }

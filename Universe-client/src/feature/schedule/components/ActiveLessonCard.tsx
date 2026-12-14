@@ -10,7 +10,7 @@ import {
 } from "react-native";
 import Svg, { Path, Rect } from "react-native-svg";
 import { ActiveLessonCardProps } from "../types";
-import { formatStartsIn } from "../utils/lessonHelpers";
+import { formatUpcomingLessonStatus, toDateKey } from "../utils/lessonHelpers";
 
 interface IconProps {
   color: string;
@@ -52,6 +52,18 @@ const QrIcon = ({ color }: IconProps) => (
   </Svg>
 );
 
+const CheckIcon = ({ color }: IconProps) => (
+  <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
+    <Path
+      d="M5 12.5L9.5 17L19 7.5"
+      stroke={color}
+      strokeWidth={2.4}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </Svg>
+);
+
 const RouteIcon = ({ color }: IconProps) => (
   <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
     <Path
@@ -73,6 +85,7 @@ export default function ActiveLessonCard({
   remainingMs,
   currentTime,
   isActiveScreen,
+  isCheckingIn = false,
   onCheckInPress,
   onRoutePress,
 }: ActiveLessonCardProps) {
@@ -83,6 +96,8 @@ export default function ActiveLessonCard({
   const dotScale = useRef(new Animated.Value(1)).current;
 
   const isNow = status === "now";
+  const isCheckedIn = Boolean(lesson.checkedIn);
+  const isFutureDay = lesson.date > toDateKey(new Date());
 
   useEffect(() => {
     if (trackWidth === 0) return;
@@ -172,7 +187,17 @@ export default function ActiveLessonCard({
 
   const statusText = isNow
     ? `${minutesLeft} min left`
-    : formatStartsIn(minutesUntilStart);
+    : formatUpcomingLessonStatus(lesson.date, minutesUntilStart);
+
+  const badgeText = isNow ? "NOW" : isFutureDay ? "NEXT CLASS" : "UPCOMING";
+
+  const checkInLabel = isCheckedIn
+    ? "Checked in"
+    : isCheckingIn
+      ? "Verifying..."
+      : lesson.geoVerified
+        ? "Scan QR"
+        : "Check in";
 
   return (
     <View style={[styles.card, { backgroundColor: lesson.accentColor }]}>
@@ -186,7 +211,7 @@ export default function ActiveLessonCard({
               ]}
             />
           )}
-          <Text style={styles.nowText}>{isNow ? "NOW" : "UPCOMING"}</Text>
+          <Text style={styles.nowText}>{badgeText}</Text>
         </View>
 
         <Text style={styles.timeLeftText}>{statusText}</Text>
@@ -225,17 +250,22 @@ export default function ActiveLessonCard({
       <View style={styles.actionsRow}>
         <Pressable
           onPress={() => onCheckInPress(lesson)}
+          disabled={isCheckedIn || isCheckingIn}
           accessibilityRole="button"
           accessibilityLabel={`Check in to ${lesson.title}`}
           style={({ pressed }) => [
             styles.actionBtn,
             styles.checkInBtn,
-            pressed && styles.pressed,
+            (pressed || isCheckingIn) && styles.pressed,
           ]}
         >
-          <QrIcon color={lesson.accentColor} />
+          {isCheckedIn ? (
+            <CheckIcon color={lesson.accentColor} />
+          ) : (
+            <QrIcon color={lesson.accentColor} />
+          )}
           <Text style={[styles.checkInText, { color: lesson.accentColor }]}>
-            Check in
+            {checkInLabel}
           </Text>
         </Pressable>
 

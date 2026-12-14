@@ -1,7 +1,7 @@
 
 import type { Product, ProductType } from "../feature/shop/types/product";
 import type { ListingImage } from "../feature/shop/types/shop";
-import { api } from "./api";
+import { API_BASE_URL, apiClient } from "./apiClient";
 
 type BackendProductImage = {
   id: string;
@@ -42,7 +42,7 @@ function resolveImageUrl(imageUrl: string): string {
     return imageUrl;
   }
 
-  const apiOrigin = api.defaults.baseURL?.replace(/\/api\/?$/, "");
+  const apiOrigin = API_BASE_URL.replace(/\/api\/?$/, "");
 
   if (!apiOrigin) {
     throw new Error("API base URL is not configured.");
@@ -71,7 +71,7 @@ function mapProduct(product: BackendProduct): Product {
 }
 
 export async function getProducts(): Promise<Product[]> {
-  const response = await api.get<BackendProduct[]>("/shop/products");
+  const response = await apiClient.get<BackendProduct[]>("/shop/products");
 
   return response.data.map(mapProduct);
 }
@@ -79,7 +79,7 @@ export async function getProducts(): Promise<Product[]> {
 export async function createProduct(
   request: CreateProductRequest
 ): Promise<Product> {
-  const response = await api.post<BackendProduct>(
+  const response = await apiClient.post<BackendProduct>(
     "/shop/products",
     request
   );
@@ -88,7 +88,7 @@ export async function createProduct(
 }
 
 export async function deleteProduct(productId: string): Promise<void> {
-  await api.delete(`/shop/products/${productId}`);
+  await apiClient.delete(`/shop/products/${productId}`);
 }
 
 export async function uploadProductImages(
@@ -105,26 +105,31 @@ export async function uploadProductImages(
     png: "image/png",
     webp: "image/webp",
   };
-  const extensionsByMimeType: Record<string, string> = {
+
+  const extensionsByMime: Record<string, string> = {
     "image/jpeg": "jpg",
     "image/png": "png",
     "image/webp": "webp",
   };
+
   const formData = new FormData();
 
   images.forEach((image, index) => {
     const mimeType = image.mimeType?.toLowerCase() ?? "";
     const fileName = image.fileName ?? image.uri.split("?")[0];
+
     const extensionFromName =
       fileName.match(/\.([^.\\/]+)$/)?.[1]?.toLowerCase() ?? "";
+
     const normalizedMimeType =
-      extensionsByMimeType[mimeType]
+      extensionsByMime[mimeType]
         ? mimeType
         : mimeTypesByExtension[extensionFromName]
           ? mimeTypesByExtension[extensionFromName]
           : null;
+
     const extension = normalizedMimeType
-      ? extensionsByMimeType[normalizedMimeType]
+      ? extensionsByMime[normalizedMimeType]
       : null;
 
     if (!normalizedMimeType || !extension) {
@@ -143,7 +148,7 @@ export async function uploadProductImages(
     );
   });
 
-  const response = await api.post<{ images: string[] }>(
+  const response = await apiClient.post<{ images: string[] }>(
     `/shop/products/${productId}/images`,
     formData,
     {

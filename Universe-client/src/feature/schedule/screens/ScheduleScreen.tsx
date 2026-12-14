@@ -1,36 +1,126 @@
-import { useMemo, useState } from "react";
-import { View, Text, ScrollView, StyleSheet } from "react-native";
-import { useRouter } from "expo-router";
+import { useCallback, useMemo, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { useFocusEffect, useRouter } from "expo-router";
 import HeaderBar from "@/components/ui/HeaderBar/HeaderBar";
-import WeekSelector from "../components/WeekSelector";
+import QrScannerModal from "@/feature/quest/components/QrScannerModal";
+import { scheduleService } from "@/services/schedule.service";
+import { userStorage } from "@/services/storage/userStorage";
+import { useActiveScreenClock } from "@/shared/hooks/useActiveScreenClock";
 import ActiveLessonCard from "../components/ActiveLessonCard";
 import LessonCard from "../components/LessonCard";
-import { SCHEDULE_SEED } from "../data/seed";
+import WeekSelector from "../components/WeekSelector";
+import { useLessonCheckIn } from "@/shared/hooks/useLessonCheckIn";
 import { LessonItem } from "../types";
-import { addDays, normalizeDate } from "../utils/weekHelpers";
 import {
   formatCurrentTime,
   organizeDaySchedule,
   toDateKey,
 } from "../utils/lessonHelpers";
-import { useActiveScreenClock } from "@/shared/hooks/useActiveScreenClock";
+import { addDays, normalizeDate } from "../utils/weekHelpers";
 
 export default function ScheduleScreen() {
   const router = useRouter();
+  const hasLoadedRef = useRef(false);
+
   const [selectedDate, setSelectedDate] = useState<Date>(() =>
     normalizeDate(new Date()),
   );
+  const [lessons, setLessons] = useState<LessonItem[]>([]);
+  const [coins, setCoins] = useState(0);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
 
   const isTodaySelected = toDateKey(selectedDate) === toDateKey(new Date());
   const { now, isScreenActive } = useActiveScreenClock(isTodaySelected);
 
+  const patchLessonInState = useCallback(
+    (lessonId: string, patch: Partial<LessonItem>) => {
+      setLessons((prev) =>
+        prev.map((item) =>
+          item.id === lessonId ? { ...item, ...patch } : item,
+        ),
+      );
+    },
+    [],
+  );
+
+  const {
+    checkingInLessonId,
+    scannerQuest,
+    handleCheckIn,
+    handleQrScanSuccess,
+    closeScanner,
+  } = useLessonCheckIn({
+    onLessonPatched: patchLessonInState,
+    onCoinsUpdated: setCoins,
+  });
+
+  const syncSchedule = useCallback(
+    async (options?: { showSpinner?: boolean; isActive?: () => boolean }) => {
+      const canUpdate = () => (options?.isActive ? options.isActive() : true);
+
+      if (options?.showSpinner) setIsLoading(true);
+
+      const [cachedUser, cachedLessons] = await Promise.all([
+        userStorage.getUser(),
+        scheduleService.getCachedLessons(),
+      ]);
+
+      if (canUpdate()) {
+        if (cachedUser) setCoins(cachedUser.coinsBalance);
+        if (cachedLessons.length > 0) {
+          setLessons(cachedLessons);
+          setIsLoading(false);
+        }
+      }
+
+      try {
+        const freshLessons = await scheduleService.getLessons();
+        if (!canUpdate()) return;
+        setLessons(freshLessons);
+        hasLoadedRef.current = true;
+      } catch (err) {
+        console.warn("Failed to load schedule:", err);
+      } finally {
+        if (!canUpdate()) return;
+        setIsLoading(false);
+        setIsRefreshing(false);
+      }
+    },
+    [],
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      syncSchedule({
+        showSpinner: !hasLoadedRef.current,
+        isActive: () => active,
+      });
+
+      return () => {
+        active = false;
+      };
+    }, [syncSchedule]),
+  );
+
+  const handleRefresh = () => {
+    setIsRefreshing(true);
+    syncSchedule();
+  };
+
   const daySchedule = useMemo(() => {
     const selectedKey = toDateKey(selectedDate);
-    const filtered = SCHEDULE_SEED.filter(
-      (lesson) => lesson.date === selectedKey,
-    );
+    const filtered = lessons.filter((lesson) => lesson.date === selectedKey);
     return organizeDaySchedule(filtered, now, isTodaySelected);
-  }, [selectedDate, now, isTodaySelected]);
+  }, [lessons, selectedDate, now, isTodaySelected]);
 
   const handlePrevWeek = () => {
     setSelectedDate((prev) => addDays(prev, -7));
@@ -38,10 +128,6 @@ export default function ScheduleScreen() {
 
   const handleNextWeek = () => {
     setSelectedDate((prev) => addDays(prev, 7));
-  };
-
-  const handleCheckIn = (lesson: LessonItem) => {
-    console.log("Check in:", lesson.id);
   };
 
   const handleRoute = (lesson: LessonItem) => {
@@ -55,7 +141,7 @@ export default function ScheduleScreen() {
 
   return (
     <View style={styles.root}>
-      <HeaderBar title="My Schedule" coins={233} />
+      <HeaderBar title="My Schedule" coins={coins} />
 
       <View style={styles.selectorWrapper}>
         <WeekSelector
@@ -69,8 +155,20 @@ export default function ScheduleScreen() {
       <ScrollView
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefreshing}
+            onRefresh={handleRefresh}
+            tintColor="#003C7D"
+          />
+        }
       >
-        {isEmpty ? (
+        {isLoading && lessons.length === 0 ? (
+          <View style={styles.emptyCard}>
+            <ActivityIndicator size="small" color="#003C7D" />
+            <Text style={styles.emptySubtitle}>Loading schedule...</Text>
+          </View>
+        ) : isEmpty ? (
           <View style={styles.emptyCard}>
             <Text style={styles.emptyTitle}>No classes on this day</Text>
             <Text style={styles.emptySubtitle}>
@@ -92,6 +190,9 @@ export default function ScheduleScreen() {
                 remainingMs={daySchedule.featured.runtime.remainingMs}
                 currentTime={formatCurrentTime(now)}
                 isActiveScreen={isScreenActive}
+                isCheckingIn={
+                  checkingInLessonId === daySchedule.featured.lesson.id
+                }
                 onCheckInPress={handleCheckIn}
                 onRoutePress={handleRoute}
               />
@@ -108,6 +209,13 @@ export default function ScheduleScreen() {
           </>
         )}
       </ScrollView>
+
+      <QrScannerModal
+        visible={Boolean(scannerQuest)}
+        quest={scannerQuest}
+        onScanSuccess={handleQrScanSuccess}
+        onClose={closeScanner}
+      />
     </View>
   );
 }

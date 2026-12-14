@@ -7,7 +7,7 @@ import {
   getProducts,
   type CreateProductRequest,
 } from "../../../services/shop.service";
-import { getCurrentUser } from "../../../services/auth.service";
+import { userStorage } from "../../../services/storage/userStorage";
 import type { Product } from "../types/product";
 import {
   getMyProducts,
@@ -29,10 +29,11 @@ export default function useProducts() {
 
         const [data, currentUser] = await Promise.all([
           getProducts(),
-          getCurrentUser(),
+          userStorage.getUser(),
         ]);
+
         setProducts(data);
-        setCurrentUserId(currentUser.id);
+        setCurrentUserId(currentUser?.id ?? null);
       } catch {
         setError("Failed to load products.");
       } finally {
