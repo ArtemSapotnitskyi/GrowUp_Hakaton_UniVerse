@@ -42,7 +42,6 @@ export interface CampusMapViewProps {
 
 /**
  * Interactive 3D MapLibre GL JS campus map rendered inside a WebView.
- * Exposes imperative camera controls and streams building selection events.
  */
 export const CampusMapView = forwardRef<
   CampusMapViewHandle,
@@ -55,18 +54,36 @@ export const CampusMapView = forwardRef<
     onSelectBuilding,
     onModeChange,
   },
-  ref
+  ref,
 ) {
   const webViewRef = useRef<WebViewHandle>(null);
   const isReadyRef = useRef(false);
   const pendingCommandsRef = useRef<MapCommand[]>([]);
   const lastSelectedFromWebRef = useRef<string | null>(null);
+  const didSyncFilterRef = useRef(false);
+  const didSyncSelectionRef = useRef(false);
+
+  // Keep latest callbacks in refs so WebView message handler stays stable
+  const onSelectBuildingRef = useRef(onSelectBuilding);
+  const onModeChangeRef = useRef(onModeChange);
+  onSelectBuildingRef.current = onSelectBuilding;
+  onModeChangeRef.current = onModeChange;
+
   const [isMapReady, setIsMapReady] = useState(false);
+  const [hasError, setHasError] = useState(false);
 
   const html = useMemo(
     () => buildMapHtml(buildings, CAMPUS_CENTER),
-    [buildings]
+    [buildings],
   );
+
+  // Reset ready state if HTML source changes
+  useEffect(() => {
+    isReadyRef.current = false;
+    pendingCommandsRef.current = [];
+    setIsMapReady(false);
+    setHasError(false);
+  }, [html]);
 
   const dispatchCommand = useCallback((command: MapCommand) => {
     if (!isReadyRef.current) {
@@ -75,7 +92,7 @@ export const CampusMapView = forwardRef<
     }
     const serialized = JSON.stringify(command);
     webViewRef.current?.injectJavaScript(
-      `window.handleMapCommand && window.handleMapCommand(${serialized}); true;`
+      `window.handleMapCommand && window.handleMapCommand(${serialized}); true;`,
     );
   }, []);
 
@@ -86,16 +103,20 @@ export const CampusMapView = forwardRef<
         dispatchCommand({ type: "FLY_TO_BUILDING", buildingId: id }),
       resetCamera: (is3D?: boolean) =>
         dispatchCommand({ type: "RESET_CAMERA", is3D }),
-      toggle3D: (is3D: boolean) =>
-        dispatchCommand({ type: "TOGGLE_3D", is3D }),
+      toggle3D: (is3D: boolean) => dispatchCommand({ type: "TOGGLE_3D", is3D }),
       zoom: (delta: number) => dispatchCommand({ type: "ZOOM", delta }),
       setFilter: (visibleIds: string[] | null) =>
         dispatchCommand({ type: "SET_FILTER", visibleIds }),
     }),
-    [dispatchCommand]
+    [dispatchCommand],
   );
 
   useEffect(() => {
+    // Skip redundant null filter on initial mount
+    if (!didSyncFilterRef.current) {
+      didSyncFilterRef.current = true;
+      if (!visibleBuildingIds) return;
+    }
     dispatchCommand({
       type: "SET_FILTER",
       visibleIds: visibleBuildingIds ?? null,
@@ -103,6 +124,11 @@ export const CampusMapView = forwardRef<
   }, [visibleBuildingIds, dispatchCommand]);
 
   useEffect(() => {
+    // Skip redundant null selection on initial mount
+    if (!didSyncSelectionRef.current) {
+      didSyncSelectionRef.current = true;
+      if (!selectedBuildingId) return;
+    }
     if (selectedBuildingId === lastSelectedFromWebRef.current) {
       lastSelectedFromWebRef.current = null;
       return;
@@ -128,15 +154,15 @@ export const CampusMapView = forwardRef<
           }
         } else if (parsed.type === "BUILDING_SELECTED") {
           lastSelectedFromWebRef.current = parsed.buildingId;
-          onSelectBuilding(parsed.buildingId);
+          onSelectBuildingRef.current(parsed.buildingId);
         } else if (parsed.type === "MODE_CHANGED") {
-          onModeChange?.(parsed.is3D);
+          onModeChangeRef.current?.(parsed.is3D);
         }
       } catch {
-        // Ignore malformed non-JSON messages from WebView
+        // Ignore non-JSON messages from WebView
       }
     },
-    [dispatchCommand, onSelectBuilding, onModeChange]
+    [dispatchCommand],
   );
 
   return (
@@ -153,13 +179,20 @@ export const CampusMapView = forwardRef<
         bounces={false}
         overScrollMode="never"
         onMessage={handleMessage}
+        onError={() => setHasError(true)}
       />
 
-      {!isMapReady && (
+      {(!isMapReady || hasError) && (
         <View style={styles.loadingOverlay} pointerEvents="none">
           <View style={styles.loadingCard}>
-            <ActivityIndicator size="large" color="#003C7D" />
-            <Text style={styles.loadingText}>Loading 3D campus map...</Text>
+            {hasError ? (
+              <Text style={styles.errorText}>Unable to load campus map</Text>
+            ) : (
+              <>
+                <ActivityIndicator size="large" color="#003C7D" />
+                <Text style={styles.loadingText}>Loading 3D campus map...</Text>
+              </>
+            )}
           </View>
         </View>
       )}
@@ -170,11 +203,11 @@ export const CampusMapView = forwardRef<
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#F4F2EE",
+    backgroundColor: "#F6F5F0",
   },
   webview: {
     flex: 1,
-    backgroundColor: "#F4F2EE",
+    backgroundColor: "#F6F5F0",
   },
   loadingOverlay: {
     position: "absolute",
@@ -182,7 +215,7 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     left: 0,
-    backgroundColor: "#F4F2EE",
+    backgroundColor: "#F6F5F0",
     alignItems: "center",
     justifyContent: "center",
   },
@@ -190,20 +223,25 @@ const styles = StyleSheet.create({
     backgroundColor: "#FFFFFF",
     paddingHorizontal: 24,
     paddingVertical: 18,
-    borderRadius: 16,
+    borderRadius: 20,
     borderWidth: 1,
-    borderColor: "#E5E5EA",
+    borderColor: "#E5E1D8",
     alignItems: "center",
     gap: 10,
-    shadowColor: "#000",
+    shadowColor: "#17161A",
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.08,
     shadowRadius: 12,
     elevation: 4,
   },
   loadingText: {
+    fontFamily: "Onest_600SemiBold",
     fontSize: 14,
-    fontWeight: "600",
-    color: "#1C1C1E",
+    color: "#17161A",
+  },
+  errorText: {
+    fontFamily: "Onest_600SemiBold",
+    fontSize: 14,
+    color: "#9A2D2D",
   },
 });

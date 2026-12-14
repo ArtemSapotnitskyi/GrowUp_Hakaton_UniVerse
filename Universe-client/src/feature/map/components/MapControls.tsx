@@ -1,4 +1,4 @@
-import React from "react";
+import React, { memo } from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { Box, Compass, Minus, Plus } from "lucide-react-native";
 
@@ -10,7 +10,7 @@ interface MapControlsProps {
   onZoomOut: () => void;
 }
 
-export default function MapControls({
+function MapControls({
   is3D,
   onToggle3D,
   onResetCamera,
@@ -23,7 +23,9 @@ export default function MapControls({
         style={[styles.singleButton, is3D && styles.buttonActive]}
         activeOpacity={0.85}
         onPress={onToggle3D}
+        accessibilityRole="button"
         accessibilityLabel="Toggle 3D view"
+        accessibilityState={{ selected: is3D }}
       >
         <Box size={14} color={is3D ? "#FFFFFF" : "#003C7D"} />
         <Text style={[styles.modeText, is3D && styles.modeTextActive]}>
@@ -36,6 +38,7 @@ export default function MapControls({
           style={styles.pillButton}
           activeOpacity={0.8}
           onPress={onResetCamera}
+          accessibilityRole="button"
           accessibilityLabel="Recenter campus"
         >
           <Compass size={19} color="#003C7D" />
@@ -45,23 +48,27 @@ export default function MapControls({
           style={styles.pillButton}
           activeOpacity={0.8}
           onPress={onZoomIn}
+          accessibilityRole="button"
           accessibilityLabel="Zoom in"
         >
-          <Plus size={19} color="#1E293B" />
+          <Plus size={19} color="#17161A" />
         </TouchableOpacity>
         <View style={styles.divider} />
         <TouchableOpacity
           style={styles.pillButton}
           activeOpacity={0.8}
           onPress={onZoomOut}
+          accessibilityRole="button"
           accessibilityLabel="Zoom out"
         >
-          <Minus size={19} color="#1E293B" />
+          <Minus size={19} color="#17161A" />
         </TouchableOpacity>
       </View>
     </View>
   );
 }
+
+export default memo(MapControls);
 
 const styles = StyleSheet.create({
   container: {
@@ -72,23 +79,26 @@ const styles = StyleSheet.create({
     width: 46,
     height: 46,
     borderRadius: 23,
-    backgroundColor: "rgba(255, 255, 255, 0.95)",
+    backgroundColor: "rgba(255, 255, 255, 0.96)",
+    borderWidth: 1,
+    borderColor: "#E5E1D8",
     alignItems: "center",
     justifyContent: "center",
     gap: 1,
-    shadowColor: "#0F172A",
-    shadowOpacity: 0.12,
+    shadowColor: "#17161A",
+    shadowOpacity: 0.08,
     shadowRadius: 10,
     shadowOffset: { width: 0, height: 3 },
-    elevation: 5,
+    elevation: 4,
   },
   buttonActive: {
     backgroundColor: "#003C7D",
+    borderColor: "#003C7D",
   },
   modeText: {
-    fontFamily: "Georama_800ExtraBold",
+    fontFamily: "Onest_800ExtraBold",
     fontSize: 10,
-    color: "#1E293B",
+    color: "#17161A",
   },
   modeTextActive: {
     color: "#FFFFFF",
@@ -96,23 +106,25 @@ const styles = StyleSheet.create({
   pillGroup: {
     width: 46,
     borderRadius: 23,
-    backgroundColor: "rgba(255, 255, 255, 0.95)",
+    backgroundColor: "rgba(255, 255, 255, 0.96)",
+    borderWidth: 1,
+    borderColor: "#E5E1D8",
     overflow: "hidden",
-    shadowColor: "#0F172A",
-    shadowOpacity: 0.12,
+    shadowColor: "#17161A",
+    shadowOpacity: 0.08,
     shadowRadius: 10,
     shadowOffset: { width: 0, height: 3 },
-    elevation: 5,
+    elevation: 4,
   },
   pillButton: {
-    width: 46,
+    width: 44,
     height: 42,
     alignItems: "center",
     justifyContent: "center",
   },
   divider: {
     height: StyleSheet.hairlineWidth,
-    backgroundColor: "#E2E8F0",
+    backgroundColor: "#E5E1D8",
     marginHorizontal: 8,
   },
 });
