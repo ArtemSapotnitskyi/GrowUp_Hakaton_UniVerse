@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import {
   Keyboard,
   KeyboardAvoidingView,
@@ -12,6 +12,7 @@ import {
 import { useRouter } from "expo-router";
 import LoginCard from "../components/LoginCard";
 import Button from "@/components/ui/Button/Button";
+import NotificationBanner from "@/components/ui/NotificationBanner/NotificationBanner";
 import { authService, getAuthErrorMessage } from "@/services/auth.service";
 
 export default function AuthScreen() {
@@ -21,6 +22,10 @@ export default function AuthScreen() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+
+  const dismissError = useCallback(() => {
+    setError(null);
+  }, []);
 
   const handleLogin = async () => {
     if (isLoading) return;
@@ -63,7 +68,6 @@ export default function AuthScreen() {
           <LoginCard
             login={login}
             password={password}
-            error={error}
             onChangeLogin={(value) => {
               setLogin(value);
               if (error) setError(null);
@@ -88,6 +92,14 @@ export default function AuthScreen() {
           </Text>
         </TouchableOpacity>
       </ScrollView>
+
+      <NotificationBanner
+        visible={Boolean(error)}
+        title="Unable to sign in"
+        message={error}
+        variant="error"
+        onHide={dismissError}
+      />
     </KeyboardAvoidingView>
   );
 }

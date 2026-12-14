@@ -8,6 +8,7 @@ interface LoginCardProps {
   password: string;
   onChangeLogin: (value: string) => void;
   onChangePassword: (value: string) => void;
+  error?: string | null;
 }
 
 export default function LoginCard({
@@ -15,6 +16,7 @@ export default function LoginCard({
   password,
   onChangeLogin,
   onChangePassword,
+  error,
 }: LoginCardProps) {
   const [isPasswordVisible, setIsPasswordVisible] = useState(false);
 
