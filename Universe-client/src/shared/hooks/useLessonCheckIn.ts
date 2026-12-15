@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Alert } from "react-native";
 import * as Location from "expo-location";
+import { useNotification } from "@/components/ui/NotificationBanner/NotificationContext";
 import { QuestItem } from "@/feature/quest/types";
 import {
   getScheduleErrorMessage,
@@ -17,6 +18,7 @@ export function useLessonCheckIn({
   onLessonPatched,
   onCoinsUpdated,
 }: UseLessonCheckInOptions) {
+  const { showNotification } = useNotification();
   const [checkingInLessonId, setCheckingInLessonId] = useState<string | null>(
     null,
   );
@@ -49,10 +51,12 @@ export function useLessonCheckIn({
     try {
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== "granted") {
-        Alert.alert(
-          "Location required",
-          "Allow location access to verify that you are inside the campus building.",
-        );
+        showNotification({
+          title: "Location required",
+          message:
+            "Allow location access to verify that you are inside the campus building.",
+          variant: "warning",
+        });
         return;
       }
 
@@ -75,6 +79,7 @@ export function useLessonCheckIn({
         lesson.buildingLatitude !== undefined &&
         lesson.buildingLongitude !== undefined
       ) {
+        // Keep native dialog in dev mode for the two-button GPS simulation choice
         Alert.alert("Location check", message, [
           { text: "Cancel", style: "cancel" },
           {
@@ -87,10 +92,11 @@ export function useLessonCheckIn({
                   longitude: lesson.buildingLongitude!,
                 });
               } catch (simErr) {
-                Alert.alert(
-                  "Check-in unavailable",
-                  getScheduleErrorMessage(simErr),
-                );
+                showNotification({
+                  title: "Check-in unavailable",
+                  message: getScheduleErrorMessage(simErr),
+                  variant: "error",
+                });
               } finally {
                 setCheckingInLessonId(null);
               }
@@ -98,7 +104,11 @@ export function useLessonCheckIn({
           },
         ]);
       } else {
-        Alert.alert("Check-in unavailable", message);
+        showNotification({
+          title: "Check-in unavailable",
+          message,
+          variant: "error",
+        });
       }
     } finally {
       setCheckingInLessonId(null);
@@ -115,12 +125,17 @@ export function useLessonCheckIn({
       setVerifiedQrCode(null);
       onLessonPatched(lessonId, { geoVerified: true, checkedIn: true });
       onCoinsUpdated?.(result.newCoinsBalance);
-      Alert.alert(
-        "Checked in!",
-        `Attendance verified. +${result.rewardCoins} coins added to your balance.`,
-      );
+      showNotification({
+        title: "Checked in!",
+        message: `Attendance verified. +${result.rewardCoins} coins added to your balance.`,
+        variant: "success",
+      });
     } catch (err) {
-      Alert.alert("QR check-in failed", getScheduleErrorMessage(err));
+      showNotification({
+        title: "QR check-in failed",
+        message: getScheduleErrorMessage(err),
+        variant: "error",
+      });
     } finally {
       setCheckingInLessonId(null);
     }

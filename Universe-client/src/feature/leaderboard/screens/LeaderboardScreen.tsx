@@ -1,7 +1,6 @@
 import React, { useCallback, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -11,6 +10,7 @@ import {
 } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useNotification } from "@/components/ui/NotificationBanner/NotificationContext";
 import {
   getLeaderboardErrorMessage,
   LeaderboardData,
@@ -20,7 +20,9 @@ import {
 import SeasonTimer from "../components/SeasonTimer";
 import LeaderboardPodium from "../components/LeaderboardPodium";
 import LeaderboardRow from "../components/LeaderboardRow";
-import LeaderboardProfileModal from "../components/LeaderboardProfileModal";
+import LeaderboardProfileModal, {
+  LeaderboardModalError,
+} from "../components/LeaderboardProfileModal";
 import { BackIcon } from "../components/LeaderboardShared";
 import { LeaderboardEntry, PublicLeaderboardProfile } from "../types/index";
 
@@ -38,6 +40,7 @@ function mapEntry(dto: LeaderboardEntryDto): LeaderboardEntry {
 export default function LeaderboardScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { showNotification } = useNotification();
   const hasLoadedRef = useRef(false);
   const isSubmittingRef = useRef(false);
 
@@ -45,6 +48,10 @@ export default function LeaderboardScreen() {
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isModalVisible, setIsModalVisible] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [modalError, setModalError] = useState<LeaderboardModalError | null>(
+    null,
+  );
 
   const loadLeaderboard = useCallback(
     async (options?: {
@@ -68,17 +75,18 @@ export default function LeaderboardScreen() {
         }
       } catch (err) {
         if (!canUpdate()) return;
-        Alert.alert(
-          "Could not load leaderboard",
-          getLeaderboardErrorMessage(err),
-        );
+        showNotification({
+          title: "Could not load leaderboard",
+          message: getLeaderboardErrorMessage(err),
+          variant: "error",
+        });
       } finally {
         if (!canUpdate()) return;
         setIsLoading(false);
         setIsRefreshing(false);
       }
     },
-    [],
+    [showNotification],
   );
 
   useFocusEffect(
@@ -104,6 +112,8 @@ export default function LeaderboardScreen() {
   const handleProfileSubmit = async (profile: PublicLeaderboardProfile) => {
     if (isSubmittingRef.current) return;
     isSubmittingRef.current = true;
+    setIsSubmitting(true);
+    setModalError(null);
 
     const isEdit = Boolean(leaderboard?.hasJoined);
 
@@ -116,17 +126,31 @@ export default function LeaderboardScreen() {
 
       setIsModalVisible(false);
       await loadLeaderboard();
+
+      showNotification({
+        title: isEdit ? "Profile updated" : "Joined leaderboard!",
+        message: isEdit
+          ? "Your public nickname and avatar have been saved."
+          : "You are now competing in this season's rankings.",
+        variant: "success",
+      });
     } catch (err) {
-      Alert.alert(
-        isEdit ? "Could not update profile" : "Could not join leaderboard",
-        getLeaderboardErrorMessage(err),
-      );
+      // Render error inside modal so it appears above the native Modal window
+      setModalError({
+        id: Date.now(),
+        title: isEdit
+          ? "Could not update profile"
+          : "Could not join leaderboard",
+        message: getLeaderboardErrorMessage(err),
+      });
     } finally {
       isSubmittingRef.current = false;
+      setIsSubmitting(false);
     }
   };
 
   const handleModalCancel = () => {
+    setModalError(null);
     setIsModalVisible(false);
     if (!leaderboard?.hasJoined) {
       router.back();
@@ -157,14 +181,6 @@ export default function LeaderboardScreen() {
         ? mapEntry(leaderboard.currentUserEntry)
         : null,
     [leaderboard],
-  );
-
-  const seasonEndDate = useMemo(
-    () =>
-      leaderboard?.seasonEndsAt
-        ? new Date(leaderboard.seasonEndsAt)
-        : new Date(),
-    [leaderboard?.seasonEndsAt],
   );
 
   const totalParticipants = leaderboard?.totalParticipants ?? 0;
@@ -249,7 +265,10 @@ export default function LeaderboardScreen() {
           <LeaderboardRow
             item={currentUserEntry}
             highlighted
-            onPress={() => setIsModalVisible(true)}
+            onPress={() => {
+              setModalError(null);
+              setIsModalVisible(true);
+            }}
           />
         </View>
       )}
@@ -258,6 +277,9 @@ export default function LeaderboardScreen() {
         visible={isModalVisible}
         mode={leaderboard?.hasJoined ? "edit" : "create"}
         initialProfile={publicProfile}
+        isSubmitting={isSubmitting}
+        error={modalError}
+        onDismissError={() => setModalError(null)}
         onSubmit={handleProfileSubmit}
         onCancel={handleModalCancel}
       />

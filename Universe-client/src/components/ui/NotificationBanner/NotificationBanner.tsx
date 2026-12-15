@@ -1,10 +1,21 @@
-import React, { useEffect } from "react";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import Animated, { SlideInUp, SlideOutUp } from "react-native-reanimated";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import {
+  Animated,
+  Easing,
+  PanResponder,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { AlertCircle, CheckCircle2, Info, X } from "lucide-react-native";
+import {
+  AlertCircle,
+  AlertTriangle,
+  CheckCircle2,
+  Info,
+} from "lucide-react-native";
 
-export type NotificationVariant = "error" | "success" | "info";
+export type NotificationVariant = "error" | "success" | "info" | "warning";
 
 interface NotificationBannerProps {
   visible: boolean;
@@ -12,8 +23,19 @@ interface NotificationBannerProps {
   title?: string;
   variant?: NotificationVariant;
   duration?: number;
+  triggerKey?: number | string;
   onHide: () => void;
 }
+
+interface BannerContent {
+  title: string;
+  message: string;
+  variant: NotificationVariant;
+}
+
+const HIDDEN_Y = -140;
+const DISMISS_DISTANCE = -28;
+const DISMISS_VELOCITY = -0.45;
 
 const VARIANT_CONFIG: Record<
   NotificationVariant,
@@ -42,6 +64,12 @@ const VARIANT_CONFIG: Record<
     badgeBg: "#EAF1FA",
     Icon: Info,
   },
+  warning: {
+    defaultTitle: "Coming soon",
+    accentColor: "#A15C00",
+    badgeBg: "#FCEFD9",
+    Icon: AlertTriangle,
+  },
 };
 
 export default function NotificationBanner({
@@ -50,35 +78,207 @@ export default function NotificationBanner({
   title,
   variant = "error",
   duration = 4000,
+  triggerKey,
   onHide,
 }: NotificationBannerProps) {
   const insets = useSafeAreaInsets();
 
-  // Auto-dismiss banner after timeout
+  const [isMounted, setIsMounted] = useState(false);
+  const [content, setContent] = useState<BannerContent | null>(null);
+
+  const translateY = useRef(new Animated.Value(HIDDEN_Y)).current;
+  const opacity = useRef(new Animated.Value(0)).current;
+
+  const isMountedRef = useRef(false);
+  const isDismissingRef = useRef(false);
+  const animTokenRef = useRef(0);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Keep latest props accessible inside PanResponder without recreating it
+  const onHideRef = useRef(onHide);
+  const durationRef = useRef(duration);
+  onHideRef.current = onHide;
+  durationRef.current = duration;
+
+  const clearTimer = useCallback(() => {
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+  }, []);
+
+  const animateOut = useCallback(
+    (notifyParent: boolean, exitDuration = 230) => {
+      if (!isMountedRef.current || isDismissingRef.current) return;
+
+      clearTimer();
+      isDismissingRef.current = true;
+      const token = ++animTokenRef.current;
+
+      Animated.parallel([
+        Animated.timing(translateY, {
+          toValue: HIDDEN_Y,
+          duration: exitDuration,
+          easing: Easing.in(Easing.cubic),
+          useNativeDriver: true,
+        }),
+        Animated.timing(opacity, {
+          toValue: 0,
+          duration: Math.max(140, exitDuration - 30),
+          easing: Easing.in(Easing.quad),
+          useNativeDriver: true,
+        }),
+      ]).start(({ finished }) => {
+        if (!finished || token !== animTokenRef.current) return;
+        isMountedRef.current = false;
+        isDismissingRef.current = false;
+        setIsMounted(false);
+        if (notifyParent) {
+          onHideRef.current();
+        }
+      });
+    },
+    [clearTimer, opacity, translateY],
+  );
+
+  const startTimer = useCallback(() => {
+    clearTimer();
+    if (durationRef.current <= 0) return;
+    timerRef.current = setTimeout(() => {
+      animateOut(true);
+    }, durationRef.current);
+  }, [animateOut, clearTimer]);
+
+  const animateIn = useCallback(() => {
+    clearTimer();
+    const token = ++animTokenRef.current;
+    isDismissingRef.current = false;
+
+    if (!isMountedRef.current) {
+      translateY.setValue(HIDDEN_Y);
+      opacity.setValue(0);
+    }
+
+    isMountedRef.current = true;
+    setIsMounted(true);
+
+    Animated.parallel([
+      Animated.spring(translateY, {
+        toValue: 0,
+        damping: 20,
+        stiffness: 190,
+        mass: 0.9,
+        useNativeDriver: true,
+      }),
+      Animated.timing(opacity, {
+        toValue: 1,
+        duration: 220,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+    ]).start(({ finished }) => {
+      if (!finished || token !== animTokenRef.current) return;
+      startTimer();
+    });
+  }, [clearTimer, opacity, startTimer, translateY]);
+
   useEffect(() => {
-    if (!visible || !message || duration <= 0) return;
+    if (visible && message) {
+      const cfg = VARIANT_CONFIG[variant];
+      setContent({
+        title: title ?? cfg.defaultTitle,
+        message,
+        variant,
+      });
+      animateIn();
+    } else if (isMountedRef.current && !isDismissingRef.current) {
+      animateOut(false);
+    }
+  }, [visible, message, title, variant, triggerKey, animateIn, animateOut]);
 
-    const timer = setTimeout(onHide, duration);
-    return () => clearTimeout(timer);
-  }, [visible, message, duration, onHide]);
+  useEffect(() => {
+    return () => clearTimer();
+  }, [clearTimer]);
 
-  if (!visible || !message) return null;
+  const panResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: (_, gesture) => Math.abs(gesture.dy) > 2,
+      onPanResponderGrant: () => {
+        clearTimer();
+        translateY.stopAnimation();
+        opacity.stopAnimation();
+      },
+      onPanResponderMove: (_, gesture) => {
+        if (gesture.dy < 0) {
+          // Follow finger 1:1 when swiping up
+          translateY.setValue(gesture.dy);
+        } else {
+          // Apply iOS-like rubber-band resistance when pulling down
+          const damped = gesture.dy / (1 + gesture.dy * 0.03);
+          translateY.setValue(damped);
+        }
+      },
+      onPanResponderRelease: (_, gesture) => {
+        if (gesture.dy < DISMISS_DISTANCE || gesture.vy < DISMISS_VELOCITY) {
+          animateOut(true, 170);
+          return;
+        }
 
-  const { defaultTitle, accentColor, badgeBg, Icon } = VARIANT_CONFIG[variant];
+        // Spring back into place and resume auto-dismiss timer
+        Animated.spring(translateY, {
+          toValue: 0,
+          damping: 18,
+          stiffness: 230,
+          mass: 0.8,
+          useNativeDriver: true,
+        }).start(() => {
+          if (isMountedRef.current && !isDismissingRef.current) {
+            startTimer();
+          }
+        });
+      },
+      onPanResponderTerminate: () => {
+        Animated.spring(translateY, {
+          toValue: 0,
+          damping: 18,
+          stiffness: 230,
+          mass: 0.8,
+          useNativeDriver: true,
+        }).start(() => {
+          if (isMountedRef.current && !isDismissingRef.current) {
+            startTimer();
+          }
+        });
+      },
+    }),
+  ).current;
+
+  if (!isMounted || !content) return null;
+
+  const { accentColor, badgeBg, Icon } = VARIANT_CONFIG[content.variant];
+
+  // Subtle fade while dragging upward
+  const dragOpacity = translateY.interpolate({
+    inputRange: [-110, -24, 0],
+    outputRange: [0.15, 0.92, 1],
+    extrapolate: "clamp",
+  });
 
   return (
     <Animated.View
-      entering={SlideInUp.duration(260)}
-      exiting={SlideOutUp.duration(220)}
-      style={[styles.wrapper, { top: insets.top + 8 }]}
-      pointerEvents="box-none"
+      {...panResponder.panHandlers}
+      style={[
+        styles.wrapper,
+        {
+          top: insets.top + 8,
+          opacity: Animated.multiply(opacity, dragOpacity),
+          transform: [{ translateY }],
+        },
+      ]}
+      accessibilityRole="alert"
     >
-      <TouchableOpacity
-        activeOpacity={0.92}
-        onPress={onHide}
-        style={styles.card}
-        accessibilityRole="alert"
-      >
+      <View style={styles.card}>
         <View style={[styles.iconBadge, { backgroundColor: badgeBg }]}>
           <Icon size={20} color={accentColor} />
         </View>
@@ -86,25 +286,15 @@ export default function NotificationBanner({
         <View style={styles.textBlock}>
           <View style={styles.headerRow}>
             <Text style={styles.title} numberOfLines={1}>
-              {title ?? defaultTitle}
+              {content.title}
             </Text>
             <Text style={styles.timeLabel}>now</Text>
           </View>
           <Text style={styles.message} numberOfLines={3}>
-            {message}
+            {content.message}
           </Text>
         </View>
-
-        <TouchableOpacity
-          style={styles.closeButton}
-          onPress={onHide}
-          hitSlop={8}
-          accessibilityRole="button"
-          accessibilityLabel="Dismiss notification"
-        >
-          <X size={15} color="#736D66" />
-        </TouchableOpacity>
-      </TouchableOpacity>
+      </View>
     </Animated.View>
   );
 }
@@ -165,13 +355,5 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 17.5,
     color: "#5F5A55",
-  },
-  closeButton: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    backgroundColor: "#EFECE6",
-    alignItems: "center",
-    justifyContent: "center",
   },
 });

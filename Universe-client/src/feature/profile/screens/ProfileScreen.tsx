@@ -11,6 +11,7 @@ import {
 } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import HeaderBar from "@/components/ui/HeaderBar/HeaderBar";
+import { useNotification } from "@/components/ui/NotificationBanner/NotificationContext";
 import { authService } from "@/services/auth.service";
 import { userStorage } from "@/services/storage/userStorage";
 import { useUserCoins } from "@/shared/hooks/useUserCoins";
@@ -31,6 +32,28 @@ interface RawUserProfile {
   studyYear?: number | null;
   coinsBalance?: number | null;
 }
+
+const COMING_SOON_ACTIONS: Record<
+  "privacy" | "report_problem" | "help_faq" | "delete_account",
+  { title: string; message: string }
+> = {
+  privacy: {
+    title: "Privacy & data coming soon",
+    message: "Privacy settings will be available in an upcoming update.",
+  },
+  report_problem: {
+    title: "Problem reporting coming soon",
+    message: "In-app issue reporting will arrive in an upcoming update.",
+  },
+  help_faq: {
+    title: "Help & FAQ coming soon",
+    message: "The help center and FAQ are currently in development.",
+  },
+  delete_account: {
+    title: "Account deletion coming soon",
+    message: "Self-service account deletion will be added in a future update.",
+  },
+};
 
 function mapToProfileUser(data: RawUserProfile): ProfileUser {
   const fullName =
@@ -65,6 +88,7 @@ function mapToProfileUser(data: RawUserProfile): ProfileUser {
 
 export default function ProfileScreen() {
   const router = useRouter();
+  const { showNotification } = useNotification();
   const { coins, setCoins } = useUserCoins();
   const isLoggingOutRef = useRef(false);
   const [isNotificationsVisible, setIsNotificationsVisible] = useState(false);
@@ -99,12 +123,19 @@ export default function ProfileScreen() {
         }
       } catch (error) {
         console.warn("Failed to refresh profile:", error);
+        if (isManualRefresh) {
+          showNotification({
+            title: "Could not refresh profile",
+            message: "Check your connection and try again.",
+            variant: "error",
+          });
+        }
       } finally {
         setIsLoading(false);
         setIsRefreshing(false);
       }
     },
-    [setCoins],
+    [setCoins, showNotification],
   );
 
   useFocusEffect(
@@ -123,6 +154,12 @@ export default function ProfileScreen() {
         router.dismissAll();
       }
       router.replace("/(auth)/login");
+    } catch {
+      showNotification({
+        title: "Log out failed",
+        message: "Please try again.",
+        variant: "error",
+      });
     } finally {
       isLoggingOutRef.current = false;
     }
@@ -152,10 +189,15 @@ export default function ProfileScreen() {
       case "privacy":
       case "report_problem":
       case "help_faq":
-      case "delete_account":
-        // There Connect modal windows
-        console.log("Profile action:", actionId);
+      case "delete_account": {
+        const notice = COMING_SOON_ACTIONS[actionId];
+        showNotification({
+          title: notice.title,
+          message: notice.message,
+          variant: "warning",
+        });
         break;
+      }
     }
   };
 
