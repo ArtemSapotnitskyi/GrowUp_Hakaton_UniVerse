@@ -1,12 +1,14 @@
+
 using Microsoft.EntityFrameworkCore;
 using Universe.Api.Models.Announcements;
 using Universe.Api.Models.Common;
 using Universe.Api.Models.Economy;
+using Universe.Api.Models.Leaderboard;
 using Universe.Api.Models.Quests;
+using Universe.Api.Models.Schedule;
+using Universe.Api.Models.Shop;
 using Universe.Api.Models.Universities;
 using Universe.Api.Models.Users;
-using Universe.Api.Models.Schedule;
-using Universe.Api.Models.Leaderboard;
 
 namespace Universe.Api.Data;
 
@@ -27,6 +29,8 @@ public partial class UniverseDbContext : DbContext
     public DbSet<Lesson> Lessons => Set<Lesson>();
     public DbSet<LessonCheckIn> LessonCheckIns => Set<LessonCheckIn>();
     public DbSet<LeaderboardProfile> LeaderboardProfiles => Set<LeaderboardProfile>();
+    public DbSet<Product> Products => Set<Product>();
+    public DbSet<ProductImage> ProductImages => Set<ProductImage>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -53,6 +57,24 @@ public partial class UniverseDbContext : DbContext
             entity.HasOne(rt => rt.User)
                 .WithMany(u => u.RefreshTokens)
                 .HasForeignKey(rt => rt.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<Product>(entity =>
+        {
+            entity.Property(p => p.Type).HasConversion<string>();
+
+            entity.HasOne(p => p.Seller)
+                .WithMany()
+                .HasForeignKey(p => p.SellerId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<ProductImage>(entity =>
+        {
+            entity.HasOne(i => i.Product)
+                .WithMany(p => p.Images)
+                .HasForeignKey(i => i.ProductId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
@@ -137,14 +159,14 @@ public partial class UniverseDbContext : DbContext
         });
 
         modelBuilder.Entity<Lesson>(entity =>
-{
-    entity.HasOne(l => l.University)
-    .WithMany()
-    .HasForeignKey(l => l.UniversityId)
-    .OnDelete(DeleteBehavior.Cascade);
+        {
+            entity.HasOne(l => l.University)
+                .WithMany()
+                .HasForeignKey(l => l.UniversityId)
+                .OnDelete(DeleteBehavior.Cascade);
 
-    entity.HasIndex(l => new { l.UniversityId, l.Date, l.StartTime });
-});
+            entity.HasIndex(l => new { l.UniversityId, l.Date, l.StartTime });
+        });
 
         modelBuilder.Entity<LessonCheckIn>(entity =>
         {
@@ -162,24 +184,22 @@ public partial class UniverseDbContext : DbContext
         });
 
         modelBuilder.Entity<LeaderboardProfile>(entity =>
-    {
-        entity.HasIndex(p => p.UserId).IsUnique();
-        entity.HasIndex(p => new { p.UniversityId, p.NormalizedUserName }).IsUnique();
-        entity.HasIndex(p => new { p.UniversityId, p.IsHidden });
+        {
+            entity.HasIndex(p => p.UserId).IsUnique();
+            entity.HasIndex(p => new { p.UniversityId, p.NormalizedUserName }).IsUnique();
+            entity.HasIndex(p => new { p.UniversityId, p.IsHidden });
 
-        entity.HasOne(p => p.User)
-            .WithMany()
-            .HasForeignKey(p => p.UserId)
-            .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(p => p.User)
+                .WithMany()
+                .HasForeignKey(p => p.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
 
-        entity.HasOne(p => p.University)
-            .WithMany()
-            .HasForeignKey(p => p.UniversityId)
-            .OnDelete(DeleteBehavior.Cascade);
-    });
+            entity.HasOne(p => p.University)
+                .WithMany()
+                .HasForeignKey(p => p.UniversityId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
     }
-
-
 
     public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {

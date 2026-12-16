@@ -27,3 +27,4 @@ appsettings.Local.json
 .env.development
 .env.test
 .env.production
+Universe-back/Universe.Api/wwwroot/uploads/
