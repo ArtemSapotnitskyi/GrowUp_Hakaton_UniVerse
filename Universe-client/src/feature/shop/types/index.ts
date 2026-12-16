@@ -1,3 +1,4 @@
+
 import type { NotificationVariant } from "@/components/ui/NotificationBanner/NotificationBanner";
 
 export type ProductType = "sale" | "free" | "swap";
@@ -5,6 +6,12 @@ export type ProductType = "sale" | "free" | "swap";
 export type ShopTab = "marketplace" | "myOffers";
 
 export type ProductFilter = "all" | ProductType;
+
+export interface ProductImageInfo {
+  id: string;
+  imageUrl: string;
+  displayOrder: number;
+}
 
 export interface Product {
   id: string;
@@ -17,6 +24,7 @@ export interface Product {
   condition: string;
   location: string;
   images: string[];
+  imageDetails?: ProductImageInfo[];
   seller: string;
   phone: string;
   createdAt?: string;
@@ -55,6 +63,8 @@ export interface CreateProductPayload {
   location: string;
   phone: string;
 }
+
+export type UpdateProductPayload = CreateProductPayload;
 
 export interface ValidationResult {
   isValid: boolean;

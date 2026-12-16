@@ -1,10 +1,14 @@
+
 import axios from "axios";
+
 import type {
   CreateProductPayload,
   ListingImage,
   Product,
   ProductType,
+  UpdateProductPayload,
 } from "@/feature/shop/types";
+
 import { API_BASE_URL, apiClient } from "./apiClient";
 
 interface BackendProductImage {
@@ -45,11 +49,13 @@ const EXTENSION_BY_MIME: Record<string, string> = {
 
 function resolveImageUrl(imageUrl: string): string {
   if (!imageUrl) return "";
+
   if (/^https?:\/\//i.test(imageUrl)) {
     return imageUrl;
   }
 
   const apiOrigin = API_BASE_URL.replace(/\/api\/?$/, "");
+
   if (!apiOrigin) {
     throw new Error("API base URL is not configured.");
   }
@@ -59,17 +65,26 @@ function resolveImageUrl(imageUrl: string): string {
 
 function normalizeProductType(raw: string): ProductType {
   const lower = raw.toLowerCase();
+
   if (lower === "free" || lower === "swap") {
     return lower;
   }
+
   return "sale";
 }
 
 function mapProduct(product: BackendProduct): Product {
-  const sortedImages = [...(product.images ?? [])]
-    .sort((a, b) => a.displayOrder - b.displayOrder)
-    .map((image) => resolveImageUrl(image.imageUrl))
-    .filter(Boolean);
+  const sortedImages = [...(product.images ?? [])].sort(
+    (a, b) => a.displayOrder - b.displayOrder,
+  );
+
+  const imageDetails = sortedImages
+    .map((image) => ({
+      id: image.id,
+      imageUrl: resolveImageUrl(image.imageUrl),
+      displayOrder: image.displayOrder,
+    }))
+    .filter((image) => Boolean(image.imageUrl));
 
   return {
     id: product.id,
@@ -81,7 +96,8 @@ function mapProduct(product: BackendProduct): Product {
     type: normalizeProductType(product.type),
     condition: product.condition,
     location: product.location,
-    images: sortedImages,
+    images: imageDetails.map((image) => image.imageUrl),
+    imageDetails,
     seller: product.seller,
     sellerAvatarUrl: product.sellerAvatarUrl,
     phone: product.phone,
@@ -130,6 +146,7 @@ export function getShopErrorMessage(error: unknown): string {
 export const shopService = {
   async getProducts(): Promise<Product[]> {
     const { data } = await apiClient.get<BackendProduct[]>("/shop/products");
+
     return data.map(mapProduct);
   },
 
@@ -138,11 +155,33 @@ export const shopService = {
       "/shop/products",
       payload,
     );
+
+    return mapProduct(data);
+  },
+
+  async updateProduct(
+    productId: string,
+    payload: UpdateProductPayload,
+  ): Promise<Product> {
+    const { data } = await apiClient.put<BackendProduct>(
+      `/shop/products/${productId}`,
+      payload,
+    );
+
     return mapProduct(data);
   },
 
   async deleteProduct(productId: string): Promise<void> {
     await apiClient.delete(`/shop/products/${productId}`);
+  },
+
+  async deleteProductImage(
+    productId: string,
+    imageId: string,
+  ): Promise<void> {
+    await apiClient.delete(
+      `/shop/products/${productId}/images/${imageId}`,
+    );
   },
 
   async uploadProductImages(
@@ -156,12 +195,14 @@ export const shopService = {
     images.forEach((image, index) => {
       const rawMime = image.mimeType?.toLowerCase() ?? "";
       const fileName = image.fileName ?? image.uri.split("?")[0];
+
       const extFromName =
         fileName.match(/\.([^.\\/]+)$/)?.[1]?.toLowerCase() ?? "";
 
       const mimeType = EXTENSION_BY_MIME[rawMime]
         ? rawMime
         : (MIME_BY_EXTENSION[extFromName] ?? null);
+
       const extension = mimeType ? EXTENSION_BY_MIME[mimeType] : null;
 
       if (!mimeType || !extension) {

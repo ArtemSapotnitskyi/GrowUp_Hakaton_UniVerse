@@ -28,6 +28,16 @@ public class ShopService : IShopService
         [".webp"] = "image/webp"
     };
 
+    private sealed record ValidatedProductFields(
+        string Title,
+        string Description,
+        string Category,
+        ProductType Type,
+        int Price,
+        string Condition,
+        string Location,
+        string Phone);
+
     public ShopService(
         UniverseDbContext db,
         IWebHostEnvironment environment,
@@ -176,39 +186,18 @@ public class ShopService : IShopService
         Guid userId,
         CreateProductRequest request)
     {
-        var title = request.Title.Trim();
-        var description = request.Description.Trim();
-        var category = request.Category.Trim();
-        var condition = request.Condition.Trim();
-        var location = request.Location.Trim();
-        var phone = request.Phone.Trim();
+        var (fields, validationError) = ValidateProductFields(
+            request.Title,
+            request.Description,
+            request.Category,
+            request.Type,
+            request.Price,
+            request.Condition,
+            request.Location,
+            request.Phone);
 
-        if (title.Length is < 3 or > 120)
-            return ShopResult<ProductResponse>.Fail(ShopErrorKind.Validation, "Product title must be between 3 and 120 characters.");
-
-        if (description.Length is < 1 or > 2000)
-            return ShopResult<ProductResponse>.Fail(ShopErrorKind.Validation, "Product description must be between 1 and 2000 characters.");
-
-        if (!CreateProductRequestValidator.AllowedCategories.TryGetValue(category, out var normalizedCategory))
-            return ShopResult<ProductResponse>.Fail(ShopErrorKind.Validation, "Invalid product category.");
-
-        if (!CreateProductRequestValidator.AllowedConditions.TryGetValue(condition, out var normalizedCondition))
-            return ShopResult<ProductResponse>.Fail(ShopErrorKind.Validation, "Invalid product condition.");
-
-        if (location.Length is < 1 or > 200)
-            return ShopResult<ProductResponse>.Fail(ShopErrorKind.Validation, "Pickup location must be between 1 and 200 characters.");
-
-        if (phone.Length > 32 || !CreateProductRequestValidator.HasValidDigitCount(phone))
-            return ShopResult<ProductResponse>.Fail(ShopErrorKind.Validation, "Invalid contact phone number.");
-
-        if (!CreateProductRequestValidator.TryParseProductType(request.Type, out var productType))
-            return ShopResult<ProductResponse>.Fail(ShopErrorKind.Validation, "Invalid product type.");
-
-        if (productType != ProductType.Sale && request.Price != 0)
-            return ShopResult<ProductResponse>.Fail(ShopErrorKind.Validation, "Free and swap products must have zero price.");
-
-        if (productType == ProductType.Sale && request.Price is < 1 or > CreateProductRequestValidator.MaxPrice)
-            return ShopResult<ProductResponse>.Fail(ShopErrorKind.Validation, $"Sale price must be between 1 and {CreateProductRequestValidator.MaxPrice}.");
+        if (fields is null)
+            return ShopResult<ProductResponse>.Fail(ShopErrorKind.Validation, validationError!);
 
         var sellerNickname = await _db.Users
             .AsNoTracking()
@@ -222,14 +211,14 @@ public class ShopService : IShopService
         var product = new Product
         {
             SellerId = userId,
-            Title = title,
-            Description = description,
-            Category = normalizedCategory,
-            Type = productType,
-            Price = request.Price,
-            Condition = normalizedCondition,
-            Location = location,
-            Phone = phone
+            Title = fields.Title,
+            Description = fields.Description,
+            Category = fields.Category,
+            Type = fields.Type,
+            Price = fields.Price,
+            Condition = fields.Condition,
+            Location = fields.Location,
+            Phone = fields.Phone
         };
 
         _db.Products.Add(product);
@@ -249,6 +238,77 @@ public class ShopService : IShopService
             Phone = product.Phone,
             Seller = sellerNickname,
             Images = new List<ProductImageResponse>(),
+            CreatedAt = product.CreatedAt
+        });
+    }
+
+    public async Task<ShopResult<ProductResponse>> UpdateProductAsync(
+        Guid userId,
+        Guid productId,
+        UpdateProductRequest request)
+    {
+        var product = await _db.Products
+            .Include(p => p.Images)
+            .FirstOrDefaultAsync(p => p.Id == productId);
+
+        if (product is null)
+            return ShopResult<ProductResponse>.Fail(ShopErrorKind.NotFound, "Product not found.");
+
+        if (product.SellerId != userId)
+            return ShopResult<ProductResponse>.Fail(ShopErrorKind.Forbidden, "You cannot edit another user's product.");
+
+        var (fields, validationError) = ValidateProductFields(
+            request.Title,
+            request.Description,
+            request.Category,
+            request.Type,
+            request.Price,
+            request.Condition,
+            request.Location,
+            request.Phone);
+
+        if (fields is null)
+            return ShopResult<ProductResponse>.Fail(ShopErrorKind.Validation, validationError!);
+
+        var sellerNickname = await _db.Users
+            .AsNoTracking()
+            .Where(u => u.Id == userId)
+            .Select(u => u.Nickname)
+            .FirstOrDefaultAsync() ?? string.Empty;
+
+        product.Title = fields.Title;
+        product.Description = fields.Description;
+        product.Category = fields.Category;
+        product.Type = fields.Type;
+        product.Price = fields.Price;
+        product.Condition = fields.Condition;
+        product.Location = fields.Location;
+        product.Phone = fields.Phone;
+
+        await _db.SaveChangesAsync();
+
+        return ShopResult<ProductResponse>.Ok(new ProductResponse
+        {
+            Id = product.Id,
+            SellerId = product.SellerId,
+            Title = product.Title,
+            Description = product.Description,
+            Category = product.Category,
+            Type = product.Type.ToString(),
+            Price = product.Price,
+            Condition = product.Condition,
+            Location = product.Location,
+            Phone = product.Phone,
+            Seller = sellerNickname,
+            Images = product.Images
+                .OrderBy(i => i.DisplayOrder)
+                .Select(i => new ProductImageResponse
+                {
+                    Id = i.Id,
+                    ImageUrl = i.ImageUrl,
+                    DisplayOrder = i.DisplayOrder
+                })
+                .ToList(),
             CreatedAt = product.CreatedAt
         });
     }
@@ -404,6 +464,61 @@ public class ShopService : IShopService
         }
 
         return ShopResult.Ok();
+    }
+
+    private static (ValidatedProductFields? Fields, string? Error) ValidateProductFields(
+        string? rawTitle,
+        string? rawDescription,
+        string? rawCategory,
+        string? rawType,
+        int price,
+        string? rawCondition,
+        string? rawLocation,
+        string? rawPhone)
+    {
+        var title = (rawTitle ?? string.Empty).Trim();
+        var description = (rawDescription ?? string.Empty).Trim();
+        var category = (rawCategory ?? string.Empty).Trim();
+        var condition = (rawCondition ?? string.Empty).Trim();
+        var location = (rawLocation ?? string.Empty).Trim();
+        var phone = (rawPhone ?? string.Empty).Trim();
+
+        if (title.Length is < 3 or > 120)
+            return (null, "Product title must be between 3 and 120 characters.");
+
+        if (description.Length is < 1 or > 2000)
+            return (null, "Product description must be between 1 and 2000 characters.");
+
+        if (!CreateProductRequestValidator.AllowedCategories.TryGetValue(category, out var normalizedCategory))
+            return (null, "Invalid product category.");
+
+        if (!CreateProductRequestValidator.AllowedConditions.TryGetValue(condition, out var normalizedCondition))
+            return (null, "Invalid product condition.");
+
+        if (location.Length is < 1 or > 200)
+            return (null, "Pickup location must be between 1 and 200 characters.");
+
+        if (phone.Length > 32 || !CreateProductRequestValidator.HasValidDigitCount(phone))
+            return (null, "Invalid contact phone number.");
+
+        if (!CreateProductRequestValidator.TryParseProductType(rawType, out var productType))
+            return (null, "Invalid product type.");
+
+        if (productType != ProductType.Sale && price != 0)
+            return (null, "Free and swap products must have zero price.");
+
+        if (productType == ProductType.Sale && price is < 1 or > CreateProductRequestValidator.MaxPrice)
+            return (null, $"Sale price must be between 1 and {CreateProductRequestValidator.MaxPrice}.");
+
+        return (new ValidatedProductFields(
+            title,
+            description,
+            normalizedCategory,
+            productType,
+            price,
+            normalizedCondition,
+            location,
+            phone), null);
     }
 
     private Task<Guid?> GetUserUniversityIdAsync(Guid userId)

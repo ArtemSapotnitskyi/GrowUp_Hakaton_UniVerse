@@ -1,4 +1,5 @@
-import React from "react";
+
+import { Pencil, Trash2 } from "lucide-react-native";
 import {
   ActivityIndicator,
   Pressable,
@@ -6,7 +7,6 @@ import {
   Text,
   View,
 } from "react-native";
-import { Trash2 } from "lucide-react-native";
 import type { Product } from "../types";
 import { PriceBadge, ProductThumbnail } from "./ShopShared";
 
@@ -14,6 +14,7 @@ interface MyOfferCardProps {
   product: Product;
   onPress: () => void;
   onDelete: () => void;
+  onEdit: () => void;
   isDeleting: boolean;
 }
 
@@ -21,6 +22,7 @@ export default function MyOfferCard({
   product,
   onPress,
   onDelete,
+  onEdit,
   isDeleting,
 }: MyOfferCardProps) {
   return (
@@ -55,22 +57,45 @@ export default function MyOfferCard({
         </View>
       </Pressable>
 
-      <Pressable
-        onPress={onDelete}
-        disabled={isDeleting}
-        accessibilityRole="button"
-        accessibilityLabel={`Delete ${product.title}`}
-        style={({ pressed }) => [
-          styles.deleteBtn,
-          pressed && !isDeleting && styles.deleteBtnPressed,
-        ]}
-      >
-        {isDeleting ? (
-          <ActivityIndicator size="small" color="#B91C1C" />
-        ) : (
-          <Trash2 size={18} color="#B91C1C" strokeWidth={2} />
-        )}
-      </Pressable>
+      <View style={styles.actions}>
+        <Pressable
+          onPress={onEdit}
+          disabled={isDeleting}
+          accessibilityRole="button"
+          accessibilityLabel={`Edit ${product.title}`}
+          style={({ pressed }) => [
+            styles.actionBtn,
+            styles.editBtn,
+            pressed && styles.editBtnPressed,
+          ]}
+        >
+          <Pencil size={17} color="#003C7D" strokeWidth={2} />
+          <Text style={styles.editText}>Edit</Text>
+        </Pressable>
+
+        <View style={styles.separator} />
+
+        <Pressable
+          onPress={onDelete}
+          disabled={isDeleting}
+          accessibilityRole="button"
+          accessibilityLabel={`Delete ${product.title}`}
+          style={({ pressed }) => [
+            styles.actionBtn,
+            styles.deleteBtn,
+            pressed && !isDeleting && styles.deleteBtnPressed,
+          ]}
+        >
+          {isDeleting ? (
+            <ActivityIndicator size="small" color="#B91C1C" />
+          ) : (
+            <>
+              <Trash2 size={17} color="#B91C1C" strokeWidth={2} />
+              <Text style={styles.deleteText}>Delete</Text>
+            </>
+          )}
+        </Pressable>
+      </View>
     </View>
   );
 }
@@ -131,16 +156,42 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: "#8B857D",
   },
-  deleteBtn: {
-    width: 48,
-    alignItems: "center",
-    justifyContent: "center",
+  actions: {
+    width: 76,
     borderLeftWidth: 1,
     borderLeftColor: "#EFECE6",
+  },
+  actionBtn: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 4,
+  },
+  editBtn: {
+    backgroundColor: "#F3F7FC",
+  },
+  editBtnPressed: {
+    backgroundColor: "#E3EDF8",
+  },
+  editText: {
+    fontFamily: "Onest_700Bold",
+    fontSize: 10,
+    color: "#003C7D",
+  },
+  separator: {
+    height: 1,
+    backgroundColor: "#EFECE6",
+  },
+  deleteBtn: {
     backgroundColor: "#FDF7F7",
   },
   deleteBtnPressed: {
     backgroundColor: "#FDECEC",
+  },
+  deleteText: {
+    fontFamily: "Onest_700Bold",
+    fontSize: 10,
+    color: "#B91C1C",
   },
   pressed: {
     opacity: 0.85,

@@ -1,5 +1,12 @@
+
 import { useCallback, useState } from "react";
-import type { ListingFormData, ListingImage, ProductType } from "../types";
+
+import type {
+  ListingFormData,
+  ListingImage,
+  Product,
+  ProductType,
+} from "../types";
 
 const DEFAULT_CATEGORY = "Food";
 const DEFAULT_CONDITION = "Good";
@@ -24,6 +31,23 @@ export default function useListingForm() {
     setCondition(DEFAULT_CONDITION);
     setLocation("");
     setPhone("");
+    setImages([]);
+  }, []);
+
+  const loadProduct = useCallback((product: Product) => {
+    setTitle(product.title);
+    setDescription(product.description);
+    setCategory(product.category);
+    setType(product.type);
+    setPrice(
+      product.type === "sale" ? String(product.price) : "",
+    );
+    setCondition(product.condition);
+    setLocation(product.location);
+    setPhone(product.phone);
+
+    // Старі фотографії не завантажуємо повторно.
+    // Вони залишаються у товарі на сервері.
     setImages([]);
   }, []);
 
@@ -72,6 +96,7 @@ export default function useListingForm() {
     images,
     setImages,
     resetForm,
+    loadProduct,
     getFormData,
   };
 }

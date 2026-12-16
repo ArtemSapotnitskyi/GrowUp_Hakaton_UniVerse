@@ -35,6 +35,7 @@ public interface IShopService
     Task<List<ProductResponse>> GetProductsAsync(Guid userId, string? category, string? type, int limit = 100);
     Task<ProductResponse?> GetProductByIdAsync(Guid userId, Guid productId);
     Task<ShopResult<ProductResponse>> CreateProductAsync(Guid userId, CreateProductRequest request);
+    Task<ShopResult<ProductResponse>> UpdateProductAsync(Guid userId, Guid productId, UpdateProductRequest request);
     Task<ShopResult<List<string>>> UploadProductImagesAsync(Guid userId, Guid productId, List<IFormFile> files);
     Task<ShopResult> DeleteProductImageAsync(Guid userId, Guid productId, Guid imageId);
     Task<ShopResult> DeleteProductAsync(Guid userId, Guid productId);

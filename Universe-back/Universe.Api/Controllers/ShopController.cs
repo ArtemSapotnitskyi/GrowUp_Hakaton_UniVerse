@@ -48,6 +48,18 @@ public class ShopController : BaseApiController
         return CreatedAtAction(nameof(GetProduct), new { id = result.Data!.Id }, result.Data);
     }
 
+    [HttpPut("products/{id:guid}")]
+    public async Task<ActionResult<ProductResponse>> UpdateProduct(
+        Guid id,
+        [FromBody] UpdateProductRequest request)
+    {
+        var result = await _shopService.UpdateProductAsync(CurrentUserId, id, request);
+        if (!result.Success)
+            return ToErrorResult(result.ErrorKind, result.Error);
+
+        return Ok(result.Data);
+    }
+
     [HttpPost("products/{id:guid}/images")]
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(MaxUploadRequestSizeBytes)]
