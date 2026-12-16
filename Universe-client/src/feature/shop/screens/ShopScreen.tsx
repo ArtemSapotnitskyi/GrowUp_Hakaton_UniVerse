@@ -1,4 +1,7 @@
-import React, { useCallback, useRef, useState } from "react";
+
+import { useFocusEffect } from "expo-router";
+import { Plus, RefreshCw } from "lucide-react-native";
+import { useCallback, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -13,8 +16,6 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
-import { useFocusEffect } from "expo-router";
-import { Plus, RefreshCw } from "lucide-react-native";
 
 import HeaderBar from "@/components/ui/HeaderBar/HeaderBar";
 import { useNotification } from "@/components/ui/NotificationBanner/NotificationContext";
@@ -57,7 +58,8 @@ export default function ShopScreen() {
     error,
     refreshProducts,
     addProduct,
-    updateProductImages,
+    updateProduct,
+    deleteProductImage,
     removeProduct,
   } = useProducts();
 
@@ -77,6 +79,11 @@ export default function ShopScreen() {
   const [createBanner, setCreateBanner] = useState<ShopModalBanner | null>(
     null,
   );
+
+  const [isSavingListing, setIsSavingListing] = useState(false);
+
+
+  const [removedImageIds, setRemovedImageIds] = useState<string[]>([]);
 
   const showCreateBanner = useCallback(
     (payload: Omit<ShopModalBanner, "id">) => {
@@ -117,6 +124,7 @@ export default function ShopScreen() {
   const [createListingVisible, setCreateListingVisible] = useState(false);
   const [productDetailsVisible, setProductDetailsVisible] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [deletingProductId, setDeletingProductId] = useState<string | null>(
     null,
   );
@@ -126,7 +134,7 @@ export default function ShopScreen() {
       const profile = await authService.getMe();
       setCoins(profile.coinsBalance);
     } catch {
-      // Keep cached balance if offline
+
     }
   }, [setCoins]);
 
@@ -170,16 +178,19 @@ export default function ShopScreen() {
       onMoveShouldSetPanResponder: (_, gesture) =>
         Math.abs(gesture.dx) > 10 &&
         Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.3,
+
       onPanResponderGrant: () => {
         pagePosition.stopAnimation((value) => {
           gestureStartX.current = value;
         });
       },
+
       onPanResponderMove: (_, gesture) => {
         const next = gestureStartX.current + gesture.dx;
         const clamped = Math.max(-pageWidthRef.current, Math.min(0, next));
         pagePosition.setValue(clamped);
       },
+
       onPanResponderRelease: (_, gesture) => {
         const currentWidth = pageWidthRef.current;
         let nextTab: ShopTab;
@@ -197,21 +208,42 @@ export default function ShopScreen() {
 
         switchTab(nextTab);
       },
+
       onPanResponderTerminate: () => {
         switchTab(activeTabRef.current);
       },
     }),
   ).current;
 
+
   const openCreateModal = useCallback(() => {
+    form.resetForm();
+    setEditingProduct(null);
+    setRemovedImageIds([]);
     setCreateBanner(null);
     setCreateListingVisible(true);
-  }, []);
+  }, [form.resetForm]);
+
 
   const closeCreateModal = useCallback(() => {
     setCreateBanner(null);
     setCreateListingVisible(false);
-  }, []);
+    setEditingProduct(null);
+    setRemovedImageIds([]);
+    form.resetForm();
+  }, [form.resetForm]);
+
+
+  const openEditModal = useCallback(
+    (product: Product) => {
+      form.loadProduct(product);
+      setEditingProduct(product);
+      setRemovedImageIds([]);
+      setCreateBanner(null);
+      setCreateListingVisible(true);
+    },
+    [form.loadProduct],
+  );
 
   const openProductDetails = useCallback((product: Product) => {
     setSelectedProduct(product);
@@ -223,11 +255,13 @@ export default function ShopScreen() {
     setSelectedProduct(null);
   }, []);
 
+
   const deleteListing = useCallback(
     async (product: Product) => {
       try {
         setDeletingProductId(product.id);
         await removeProduct(product.id);
+
         showNotification({
           title: "Listing deleted",
           message: `"${product.title}" has been removed.`,
@@ -277,6 +311,7 @@ export default function ShopScreen() {
             "Publish your own Swap listing first to propose an exchange.",
           variant: "warning",
         });
+
         openCreateModal();
         return;
       }
@@ -296,13 +331,16 @@ export default function ShopScreen() {
     if (!offerTarget || selectedOfferId === null) return;
 
     const offeredProduct = getSelectedOffer(myProducts);
+
     if (!offeredProduct) {
       closeOffer();
+
       showNotification({
         title: "Listing not found",
         message: "The selected listing is no longer available.",
         variant: "error",
       });
+
       return;
     }
 
@@ -323,8 +361,10 @@ export default function ShopScreen() {
     showNotification,
   ]);
 
+
   const publishListing = useCallback(async () => {
     const validation = validateListing(form.getFormData());
+
     if (!validation.isValid) {
       showCreateBanner({
         title: validation.errorTitle ?? "Invalid listing",
@@ -335,9 +375,10 @@ export default function ShopScreen() {
     }
 
     setCreateBanner(null);
+    setIsSavingListing(true);
 
     try {
-      const createdProduct = await addProduct({
+      const payload = {
         title: form.title.trim(),
         description: form.description.trim(),
         category: form.category,
@@ -346,54 +387,79 @@ export default function ShopScreen() {
         condition: form.condition,
         location: form.location.trim(),
         phone: form.phone.trim(),
-      });
+      };
+
+      const isEditing = editingProduct !== null;
+
+      let savedProduct: Product;
+
+      if (editingProduct) {
+
+        savedProduct = await updateProduct(editingProduct.id, payload);
+
+        for (const imageId of removedImageIds) {
+          await deleteProductImage(editingProduct.id, imageId);   
+        }
+
+      } else {
+        savedProduct = await addProduct(payload);
+      }
 
       let imageUploadError: unknown = null;
 
       if (form.images.length > 0) {
         try {
-          const uploadedImages = await shopService.uploadProductImages(
-            createdProduct.id,
-            form.images,
-          );
-          updateProductImages(createdProduct.id, uploadedImages);
+          await shopService.uploadProductImages(savedProduct.id, form.images);
         } catch (err) {
           imageUploadError = err;
         }
       }
 
+      await refreshProducts();
+
       resetFilters();
       closeCreateModal();
-      form.resetForm();
 
       if (imageUploadError) {
         showNotification({
-          title: "Published without photos",
-          message: `Listing created, but photo upload failed: ${getShopErrorMessage(imageUploadError)}`,
+          title: isEditing
+            ? "Listing updated without new photos"
+            : "Published without photos",
+          message: isEditing
+            ? `Listing updated, but photo upload failed: ${getShopErrorMessage(imageUploadError)}`
+            : `Listing created, but photo upload failed: ${getShopErrorMessage(imageUploadError)}`,
           variant: "warning",
         });
       } else {
         showNotification({
-          title: "Listing published",
-          message: "Your listing is now visible to students.",
+          title: isEditing ? "Listing updated" : "Listing published",
+          message: isEditing
+            ? "Your listing changes have been saved."
+            : "Your listing is now visible to students.",
           variant: "success",
         });
       }
     } catch (err) {
       showCreateBanner({
-        title: "Publication failed",
+        title: editingProduct ? "Update failed" : "Publication failed",
         message: getShopErrorMessage(err),
         variant: "error",
       });
+    } finally {
+      setIsSavingListing(false);
     }
   }, [
     addProduct,
     closeCreateModal,
+    deleteProductImage,
+    editingProduct,
     form,
+    refreshProducts,
+    removedImageIds,
     resetFilters,
     showCreateBanner,
     showNotification,
-    updateProductImages,
+    updateProduct,
   ]);
 
   const handleProductAction = useCallback(
@@ -406,6 +472,7 @@ export default function ShopScreen() {
       closeProductDetails();
 
       const dialNumber = product.phone.replace(/[^\d+]/g, "");
+
       Alert.alert("Contact seller", `${product.seller}\n${product.phone}`, [
         { text: "Close", style: "cancel" },
         ...(dialNumber
@@ -427,6 +494,7 @@ export default function ShopScreen() {
     <View style={styles.errorCard} accessibilityRole="alert">
       <Text style={styles.errorTitle}>Could not load listings</Text>
       <Text style={styles.errorMessage}>{error}</Text>
+
       <Pressable
         onPress={handleRefresh}
         accessibilityRole="button"
@@ -493,6 +561,7 @@ export default function ShopScreen() {
       }
     >
       <Text style={styles.myOffersTitle}>My listings</Text>
+
       <Text style={styles.myOffersSubtitle}>
         Manage the products you have published.
       </Text>
@@ -507,6 +576,7 @@ export default function ShopScreen() {
             key={product.id}
             product={product}
             onPress={() => openProductDetails(product)}
+            onEdit={() => openEditModal(product)}
             onDelete={() => confirmDeleteListing(product)}
             isDeleting={deletingProductId === product.id}
           />
@@ -523,8 +593,8 @@ export default function ShopScreen() {
 
   const isSelectedOwnProduct = Boolean(
     selectedProduct &&
-    currentUserId &&
-    selectedProduct.sellerId === currentUserId,
+      currentUserId &&
+      selectedProduct.sellerId === currentUserId,
   );
 
   return (
@@ -542,6 +612,7 @@ export default function ShopScreen() {
               onPress={() => switchTab("marketplace")}
               onLayout={(event) => {
                 const { x, width: tabWidth } = event.nativeEvent.layout;
+
                 setTabLayouts((prev) => ({
                   ...prev,
                   marketplace: { x, width: tabWidth },
@@ -568,6 +639,7 @@ export default function ShopScreen() {
               onPress={() => switchTab("myOffers")}
               onLayout={(event) => {
                 const { x, width: tabWidth } = event.nativeEvent.layout;
+
                 setTabLayouts((prev) => ({
                   ...prev,
                   myOffers: { x, width: tabWidth },
@@ -617,9 +689,11 @@ export default function ShopScreen() {
           style={styles.pagesViewport}
           onLayout={(event) => {
             const measuredWidth = event.nativeEvent.layout.width;
+
             if (measuredWidth > 0) {
               pageWidthRef.current = measuredWidth;
               setPageWidth(measuredWidth);
+
               pagePosition.setValue(
                 activeTabRef.current === "myOffers" ? -measuredWidth : 0,
               );
@@ -643,14 +717,23 @@ export default function ShopScreen() {
       </View>
 
       <CreateListingModal
+        mode={editingProduct ? "edit" : "create"}
         visible={createListingVisible}
         onClose={closeCreateModal}
         onPublish={publishListing}
-        isPublishing={isCreating}
+        isPublishing={isCreating || isSavingListing}
         isPickingImages={isPickingImages}
         banner={createBanner}
         onDismissBanner={() => setCreateBanner(null)}
         images={form.images}
+        existingImages={(editingProduct?.imageDetails ?? []).filter(
+          (image) => !removedImageIds.includes(image.id),
+        )}
+        onRemoveExistingImage={(imageId) => {
+          setRemovedImageIds((current) =>
+            current.includes(imageId) ? current : [...current, imageId],
+          );
+        }}
         onPickImages={pickImages}
         onRemoveImage={removeImage}
         title={form.title}

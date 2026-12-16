@@ -1,4 +1,6 @@
-import React, { useEffect, useRef, useState } from "react";
+
+import { ImagePlus, X } from "lucide-react-native";
+import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Animated,
@@ -14,14 +16,27 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { ImagePlus, X } from "lucide-react-native";
+
 import NotificationBanner from "@/components/ui/NotificationBanner/NotificationBanner";
-import { LISTING_CATEGORIES, LISTING_TYPES, PRODUCT_CONDITIONS } from "../data";
-import type { ListingImage, ProductType, ShopModalBanner } from "../types";
+
+import {
+  LISTING_CATEGORIES,
+  LISTING_TYPES,
+  PRODUCT_CONDITIONS,
+} from "../data";
+
+import type {
+  ListingImage,
+  ProductImageInfo,
+  ProductType,
+  ShopModalBanner,
+} from "../types";
+
 import { getTypeLabel } from "../utils/shopHelpers";
 import { ClearInputIcon, ModalCloseIcon } from "./ShopShared";
 
 interface CreateListingModalProps {
+  mode?: "create" | "edit";
   visible: boolean;
   onClose: () => void;
   onPublish: () => void;
@@ -31,6 +46,8 @@ interface CreateListingModalProps {
   onDismissBanner: () => void;
 
   images: ListingImage[];
+  existingImages: ProductImageInfo[];
+  onRemoveExistingImage: (imageId: string) => void;
   onPickImages: () => void;
   onRemoveImage: (uri: string) => void;
 
@@ -62,6 +79,7 @@ interface CreateListingModalProps {
 type FieldKey = "title" | "description" | "price" | "location" | "phone";
 
 export default function CreateListingModal({
+  mode = "create",
   visible,
   onClose,
   onPublish,
@@ -70,6 +88,8 @@ export default function CreateListingModal({
   banner,
   onDismissBanner,
   images,
+  existingImages,
+  onRemoveExistingImage,
   onPickImages,
   onRemoveImage,
   title,
@@ -93,10 +113,14 @@ export default function CreateListingModal({
   const slideAnim = useRef(new Animated.Value(32)).current;
   const [focusedField, setFocusedField] = useState<FieldKey | null>(null);
 
+  const isEditMode = mode === "edit";
+  const totalImages = existingImages.length + images.length;
+
   useEffect(() => {
     if (visible) {
       setFocusedField(null);
       slideAnim.setValue(32);
+
       Animated.spring(slideAnim, {
         toValue: 0,
         damping: 24,
@@ -147,9 +171,14 @@ export default function CreateListingModal({
 
             <View style={styles.headerRow}>
               <View style={styles.headerTextWrap}>
-                <Text style={styles.title}>Create Listing</Text>
+                <Text style={styles.title}>
+                  {isEditMode ? "Edit Listing" : "Create Listing"}
+                </Text>
+
                 <Text style={styles.subtitle}>
-                  Share an item to sell, give away, or swap on campus
+                  {isEditMode
+                    ? "Update your listing details"
+                    : "Share an item to sell, give away, or swap on campus"}
                 </Text>
               </View>
 
@@ -176,10 +205,44 @@ export default function CreateListingModal({
               <View style={styles.fieldBlock}>
                 <View style={styles.fieldHeaderRow}>
                   <Text style={styles.fieldLabel}>Photos</Text>
-                  <Text style={styles.counterText}>{images.length}/5</Text>
+
+                  <Text style={styles.counterText}>
+                    {totalImages}/5
+                  </Text>
                 </View>
 
                 <View style={styles.photoGrid}>
+                  {/* Existing photos from the server */}
+                  {existingImages.map((image) => (
+                    <View key={image.id} style={styles.photoTile}>
+                      <Image
+                        source={{ uri: image.imageUrl }}
+                        style={styles.photoImg}
+                        resizeMode="cover"
+                      />
+
+                      <View style={styles.existingPhotoBadge}>
+                        <Text style={styles.existingPhotoBadgeText}>
+                          Saved
+                        </Text>
+                      </View>
+
+                      <Pressable
+                        onPress={() => onRemoveExistingImage(image.id)}
+                        disabled={isPublishing}
+                        accessibilityRole="button"
+                        accessibilityLabel="Remove existing photo"
+                        style={({ pressed }) => [
+                          styles.removePhotoBtn,
+                          pressed && styles.pressed,
+                        ]}
+                      >
+                        <X size={13} color="#FFFFFF" strokeWidth={2.5} />
+                      </Pressable>
+                    </View>
+                  ))}
+
+                  {/* Newly selected photos */}
                   {images.map((image) => (
                     <View key={image.uri} style={styles.photoTile}>
                       <Image
@@ -187,19 +250,28 @@ export default function CreateListingModal({
                         style={styles.photoImg}
                         resizeMode="cover"
                       />
+
+                      <View style={styles.newPhotoBadge}>
+                        <Text style={styles.newPhotoBadgeText}>New</Text>
+                      </View>
+
                       <Pressable
                         onPress={() => onRemoveImage(image.uri)}
                         disabled={isPublishing}
                         accessibilityRole="button"
-                        accessibilityLabel="Remove photo"
-                        style={styles.removePhotoBtn}
+                        accessibilityLabel="Remove new photo"
+                        style={({ pressed }) => [
+                          styles.removePhotoBtn,
+                          pressed && styles.pressed,
+                        ]}
                       >
                         <X size={13} color="#FFFFFF" strokeWidth={2.5} />
                       </Pressable>
                     </View>
                   ))}
 
-                  {images.length < 5 && (
+                  {/* Add photo button */}
+                  {totalImages < 5 && (
                     <Pressable
                       onPress={onPickImages}
                       disabled={isPublishing || isPickingImages}
@@ -219,17 +291,25 @@ export default function CreateListingModal({
                             color="#003C7D"
                             strokeWidth={2}
                           />
-                          <Text style={styles.addPhotoText}>Add photo</Text>
+                          <Text style={styles.addPhotoText}>
+                            Add photo
+                          </Text>
                         </>
                       )}
                     </Pressable>
                   )}
                 </View>
+
+                <Text style={styles.photoHelperText}>
+                  You can add up to 5 photos. Saved photos are marked separately
+                  from new ones.
+                </Text>
               </View>
 
               {/* Title */}
               <View style={styles.fieldBlock}>
                 <Text style={styles.fieldLabel}>Product title</Text>
+
                 <View
                   style={[
                     styles.inputWrap,
@@ -250,6 +330,7 @@ export default function CreateListingModal({
                     maxLength={120}
                     editable={!isPublishing}
                   />
+
                   {title.length > 0 && !isPublishing && (
                     <Pressable
                       onPress={() => onChangeTitle("")}
@@ -265,11 +346,13 @@ export default function CreateListingModal({
               {/* Description */}
               <View style={styles.fieldBlock}>
                 <Text style={styles.fieldLabel}>Description</Text>
+
                 <View
                   style={[
                     styles.inputWrap,
                     styles.multilineWrap,
-                    focusedField === "description" && styles.inputWrapFocused,
+                    focusedField === "description" &&
+                      styles.inputWrapFocused,
                   ]}
                 >
                   <TextInput
@@ -294,9 +377,11 @@ export default function CreateListingModal({
               {/* Category */}
               <View style={styles.fieldBlock}>
                 <Text style={styles.fieldLabel}>Category</Text>
+
                 <View style={styles.optionWrap}>
                   {LISTING_CATEGORIES.map((item) => {
                     const active = category === item;
+
                     return (
                       <Pressable
                         key={item}
@@ -325,9 +410,11 @@ export default function CreateListingModal({
               {/* Listing type */}
               <View style={styles.fieldBlock}>
                 <Text style={styles.fieldLabel}>Listing type</Text>
+
                 <View style={styles.optionWrap}>
                   {LISTING_TYPES.map((item) => {
                     const active = type === item;
+
                     return (
                       <Pressable
                         key={item}
@@ -353,9 +440,11 @@ export default function CreateListingModal({
                 </View>
               </View>
 
+              {/* Price */}
               {type === "sale" && (
                 <View style={styles.fieldBlock}>
                   <Text style={styles.fieldLabel}>Price in Coins</Text>
+
                   <View
                     style={[
                       styles.inputWrap,
@@ -381,12 +470,16 @@ export default function CreateListingModal({
                 </View>
               )}
 
+              {/* Swap information */}
               {type === "swap" && (
                 <View style={styles.swapInfoCard}>
-                  <Text style={styles.swapInfoTitle}>Exchange listing</Text>
+                  <Text style={styles.swapInfoTitle}>
+                    Exchange listing
+                  </Text>
+
                   <Text style={styles.swapInfoText}>
-                    Other students will see your item as available for swap and
-                    you can propose exchanges on other swap listings.
+                    Other students will see your item as available for swap
+                    and you can propose exchanges on other swap listings.
                   </Text>
                 </View>
               )}
@@ -394,9 +487,11 @@ export default function CreateListingModal({
               {/* Condition */}
               <View style={styles.fieldBlock}>
                 <Text style={styles.fieldLabel}>Condition</Text>
+
                 <View style={styles.optionWrap}>
                   {PRODUCT_CONDITIONS.map((item) => {
                     const active = condition === item;
+
                     return (
                       <Pressable
                         key={item}
@@ -425,10 +520,12 @@ export default function CreateListingModal({
               {/* Pickup location */}
               <View style={styles.fieldBlock}>
                 <Text style={styles.fieldLabel}>Pickup location</Text>
+
                 <View
                   style={[
                     styles.inputWrap,
-                    focusedField === "location" && styles.inputWrapFocused,
+                    focusedField === "location" &&
+                      styles.inputWrapFocused,
                   ]}
                 >
                   <TextInput
@@ -445,6 +542,7 @@ export default function CreateListingModal({
                     maxLength={200}
                     editable={!isPublishing}
                   />
+
                   {location.length > 0 && !isPublishing && (
                     <Pressable
                       onPress={() => onChangeLocation("")}
@@ -459,7 +557,10 @@ export default function CreateListingModal({
 
               {/* Phone */}
               <View style={styles.fieldBlock}>
-                <Text style={styles.fieldLabel}>Contact phone number</Text>
+                <Text style={styles.fieldLabel}>
+                  Contact phone number
+                </Text>
+
                 <View
                   style={[
                     styles.inputWrap,
@@ -481,6 +582,7 @@ export default function CreateListingModal({
                     maxLength={32}
                     editable={!isPublishing}
                   />
+
                   {phone.length > 0 && !isPublishing && (
                     <Pressable
                       onPress={() => onChangePhone("")}
@@ -491,12 +593,14 @@ export default function CreateListingModal({
                     </Pressable>
                   )}
                 </View>
+
                 <Text style={styles.helperText}>
                   Your phone number will be visible in the listing details.
                 </Text>
               </View>
             </ScrollView>
 
+            {/* Footer */}
             <View style={styles.footer}>
               <Pressable
                 onPress={onPublish}
@@ -512,7 +616,9 @@ export default function CreateListingModal({
                 {isPublishing ? (
                   <ActivityIndicator size="small" color="#FFFFFF" />
                 ) : (
-                  <Text style={styles.primaryBtnText}>Publish listing</Text>
+                  <Text style={styles.primaryBtnText}>
+                    {isEditMode ? "Save changes" : "Publish listing"}
+                  </Text>
                 )}
               </Pressable>
             </View>
@@ -638,6 +744,34 @@ const styles = StyleSheet.create({
     width: "100%",
     height: "100%",
   },
+  existingPhotoBadge: {
+    position: "absolute",
+    left: 4,
+    bottom: 4,
+    paddingHorizontal: 5,
+    paddingVertical: 2,
+    borderRadius: 5,
+    backgroundColor: "rgba(0, 60, 125, 0.85)",
+  },
+  existingPhotoBadgeText: {
+    fontFamily: "Onest_600SemiBold",
+    fontSize: 9,
+    color: "#FFFFFF",
+  },
+  newPhotoBadge: {
+    position: "absolute",
+    left: 4,
+    bottom: 4,
+    paddingHorizontal: 5,
+    paddingVertical: 2,
+    borderRadius: 5,
+    backgroundColor: "rgba(22, 128, 74, 0.9)",
+  },
+  newPhotoBadgeText: {
+    fontFamily: "Onest_600SemiBold",
+    fontSize: 9,
+    color: "#FFFFFF",
+  },
   removePhotoBtn: {
     position: "absolute",
     top: 5,
@@ -665,6 +799,12 @@ const styles = StyleSheet.create({
     fontFamily: "Onest_600SemiBold",
     fontSize: 11,
     color: "#003C7D",
+  },
+  photoHelperText: {
+    fontFamily: "Onest_400Regular",
+    fontSize: 11.5,
+    lineHeight: 16,
+    color: "#8B857D",
   },
   inputWrap: {
     flexDirection: "row",

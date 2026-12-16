@@ -5,13 +5,14 @@ namespace Universe.Api.Models.Shop;
 
 public class Product : BaseEntity
 {
-    // Власник оголошення
     public Guid SellerId { get; set; }
+
     public User Seller { get; set; } = null!;
 
-    // Основна інформація
     public string Title { get; set; } = string.Empty;
+
     public string Description { get; set; } = string.Empty;
+
     public string Category { get; set; } = string.Empty;
 
     public ProductType Type { get; set; } = ProductType.Sale;

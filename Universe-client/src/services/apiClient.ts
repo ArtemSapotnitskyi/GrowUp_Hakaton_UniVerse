@@ -1,9 +1,22 @@
+
 import axios, { AxiosError, InternalAxiosRequestConfig } from "axios";
 import { tokenStorage } from "./storage/tokenStorage";
 import { StoredUser, userStorage } from "./storage/userStorage";
 
+// API addresses
+const API_URLS = {
+  // Android Emulator
+  emulator: "http://10.0.2.2:5000/api",
+
+  // Physical phone - Expo Go
+  expoGo: "http://192.168.137.1:5000/api",
+
+  // Local computer
+  local: "http://localhost:5000/api",
+};
+
 export const API_BASE_URL =
-  process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:5000/api";
+  process.env.EXPO_PUBLIC_API_URL ?? API_URLS.expoGo;
 
 export const apiClient = axios.create({
   baseURL: API_BASE_URL,

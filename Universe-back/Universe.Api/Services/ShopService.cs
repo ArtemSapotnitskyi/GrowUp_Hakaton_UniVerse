@@ -103,6 +103,56 @@ public class ShopService : IShopService
         return (true, MapProduct(product), null);
     }
 
+
+    public async Task<(bool Success, ProductResponse? Data, string? Error)> UpdateProductAsync(
+        Guid userId,
+        Guid productId,
+        UpdateProductRequest request)
+    {
+        var product = await _db.Products
+            .Include(p => p.Seller)
+            .Include(p => p.Images)
+            .FirstOrDefaultAsync(p => p.Id == productId);
+
+        if (product is null)
+            return (false, null, "Product not found.");
+
+        if (product.SellerId != userId)
+            return (false, null, "You cannot edit another user's product.");
+
+        if (string.IsNullOrWhiteSpace(request.Title))
+            return (false, null, "Product title is required.");
+
+        if (string.IsNullOrWhiteSpace(request.Description))
+            return (false, null, "Product description is required.");
+
+        if (string.IsNullOrWhiteSpace(request.Category))
+            return (false, null, "Product category is required.");
+
+        if (!Enum.TryParse<ProductType>(request.Type, true, out var productType))
+            return (false, null, "Invalid product type.");
+
+        if (productType != ProductType.Sale && request.Price != 0)
+            return (false, null, "Free and swap products must have zero price.");
+
+        if (productType == ProductType.Sale && request.Price <= 0)
+            return (false, null, "Sale price must be greater than zero.");
+
+        product.Title = request.Title.Trim();
+        product.Description = request.Description.Trim();
+        product.Category = request.Category.Trim();
+        product.Type = productType;
+        product.Price = request.Price;
+        product.Condition = request.Condition.Trim();
+        product.Location = request.Location.Trim();
+        product.Phone = request.Phone.Trim();
+
+        await _db.SaveChangesAsync();
+
+        return (true, MapProduct(product), null);
+    }
+
+
     public async Task<(bool Success, List<string>? Data, string? Error)> UploadProductImagesAsync(
         Guid userId,
         Guid productId,

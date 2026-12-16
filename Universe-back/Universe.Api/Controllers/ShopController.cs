@@ -48,6 +48,33 @@ public class ShopController : BaseApiController
         return CreatedAtAction(nameof(GetProduct), new { id = data!.Id }, data);
     }
 
+
+    [Authorize]
+    [HttpPut("products/{id:guid}")]
+    public async Task<ActionResult<ProductResponse>> UpdateProduct(
+        Guid id,
+        UpdateProductRequest request)
+    {
+        var (success, data, error) = await _shopService.UpdateProductAsync(
+            CurrentUserId,
+            id,
+            request);
+
+        if (!success)
+        {
+            if (error == "Product not found.")
+                return NotFound(new { message = error });
+
+            if (error == "You cannot edit another user's product.")
+                return Forbid();
+
+            return BadRequest(new { message = error });
+        }
+
+        return Ok(data);
+    }
+
+
     [Authorize]
     [HttpPost("products/{id:guid}/images")]
     [Consumes("multipart/form-data")]
