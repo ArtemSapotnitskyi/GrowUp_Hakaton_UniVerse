@@ -1,31 +1,56 @@
+import { useCallback, useState } from "react";
+import type { ListingFormData, ListingImage, ProductType } from "../types";
 
-import { useState } from "react";
-
-import type { ProductType } from "../types/product";
-import type { ListingImage } from "../types/shop";
+const DEFAULT_CATEGORY = "Food";
+const DEFAULT_CONDITION = "Good";
 
 export default function useListingForm() {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [category, setCategory] = useState("Food");
+  const [category, setCategory] = useState(DEFAULT_CATEGORY);
   const [type, setType] = useState<ProductType>("sale");
   const [price, setPrice] = useState("");
-  const [condition, setCondition] = useState("Good");
+  const [condition, setCondition] = useState(DEFAULT_CONDITION);
   const [location, setLocation] = useState("");
   const [phone, setPhone] = useState("");
   const [images, setImages] = useState<ListingImage[]>([]);
 
-  const resetForm = () => {
+  const resetForm = useCallback(() => {
     setTitle("");
     setDescription("");
-    setCategory("Food");
+    setCategory(DEFAULT_CATEGORY);
     setType("sale");
     setPrice("");
-    setCondition("Good");
+    setCondition(DEFAULT_CONDITION);
     setLocation("");
     setPhone("");
     setImages([]);
-  };
+  }, []);
+
+  const getFormData = useCallback(
+    (): ListingFormData => ({
+      title,
+      description,
+      category,
+      type,
+      price,
+      condition,
+      location,
+      phone,
+      images,
+    }),
+    [
+      title,
+      description,
+      category,
+      type,
+      price,
+      condition,
+      location,
+      phone,
+      images,
+    ],
+  );
 
   return {
     title,
@@ -47,5 +72,6 @@ export default function useListingForm() {
     images,
     setImages,
     resetForm,
+    getFormData,
   };
 }

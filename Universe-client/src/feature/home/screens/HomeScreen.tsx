@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import {
-  Alert,
+  Keyboard,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -8,6 +8,7 @@ import {
 } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import HeaderBar from "@/components/ui/HeaderBar/HeaderBar";
+import { useNotification } from "@/components/ui/NotificationBanner/NotificationContext";
 import ActiveLessonCard from "@/feature/schedule/components/ActiveLessonCard";
 import { useLessonCheckIn } from "@/shared/hooks/useLessonCheckIn";
 import { LessonItem } from "@/feature/schedule/types";
@@ -32,6 +33,7 @@ import { AnnouncementItem, QuestCardData, QuestCardProps } from "../types";
 
 export default function HomeScreen() {
   const router = useRouter();
+  const { showNotification } = useNotification();
   const { now, isScreenActive } = useActiveScreenClock(true);
 
   const [coins, setCoins] = useState(0);
@@ -202,10 +204,14 @@ export default function HomeScreen() {
     router.navigate("/(main)/quest");
   };
 
-  const handleOpenAssistant = (prompt: string) => {
-    router.push({
-      pathname: "/assistant",
-      params: { prompt },
+  // Show coming-soon banner until AI Assistant is enabled
+  const handleOpenAssistant = (_prompt: string) => {
+    Keyboard.dismiss();
+    showNotification({
+      title: "AI Assistant coming soon",
+      message:
+        "This feature is currently in development and will arrive in an upcoming update.",
+      variant: "warning",
     });
   };
 
@@ -220,8 +226,17 @@ export default function HomeScreen() {
         setCoins(res.newCoinsBalance);
         setFeaturedQuest(res.quest);
         void refreshLeaderboardPreview();
+        showNotification({
+          title: "Reward claimed!",
+          message: `+${featuredQuest.rewardCoins} coins added to your balance.`,
+          variant: "success",
+        });
       } catch (err) {
-        Alert.alert("Could not claim reward", getQuestErrorMessage(err));
+        showNotification({
+          title: "Could not claim reward",
+          message: getQuestErrorMessage(err),
+          variant: "error",
+        });
       } finally {
         setIsQuestBusy(false);
       }
@@ -241,8 +256,21 @@ export default function HomeScreen() {
         nextStep ? { stepId: nextStep.id } : undefined,
       );
       setFeaturedQuest(updated);
+      const completedCount = updated.steps.filter((s) => s.completed).length;
+      const isCompleted = completedCount >= updated.steps.length;
+      showNotification({
+        title: isCompleted ? "Quest ready to claim!" : "Quest updated",
+        message: isCompleted
+          ? `Tap Claim to collect +${updated.rewardCoins} coins.`
+          : `Step completed (${completedCount} of ${updated.steps.length}).`,
+        variant: "success",
+      });
     } catch (err) {
-      Alert.alert("Could not update quest", getQuestErrorMessage(err));
+      showNotification({
+        title: "Could not update quest",
+        message: getQuestErrorMessage(err),
+        variant: "error",
+      });
     } finally {
       setIsQuestBusy(false);
     }
@@ -264,8 +292,21 @@ export default function HomeScreen() {
             : undefined,
       );
       setFeaturedQuest(updated);
+      const completedCount = updated.steps.filter((s) => s.completed).length;
+      const isCompleted = completedCount >= updated.steps.length;
+      showNotification({
+        title: "QR code verified",
+        message: isCompleted
+          ? `All steps done! Tap Claim to get +${updated.rewardCoins} coins.`
+          : `Progress updated (${completedCount} of ${updated.steps.length}).`,
+        variant: "success",
+      });
     } catch (err) {
-      Alert.alert("Could not verify QR", getQuestErrorMessage(err));
+      showNotification({
+        title: "Could not verify QR",
+        message: getQuestErrorMessage(err),
+        variant: "error",
+      });
     } finally {
       setIsQuestBusy(false);
     }

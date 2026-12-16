@@ -1,106 +1,64 @@
-
-import axios from "axios";
-import { useRef, useState } from "react";
+import React, { useCallback, useRef, useState } from "react";
 import {
+  ActivityIndicator,
   Alert,
   Animated,
+  Linking,
   PanResponder,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
   View,
   useWindowDimensions,
 } from "react-native";
+import { useFocusEffect } from "expo-router";
+import { Plus, RefreshCw } from "lucide-react-native";
 
 import HeaderBar from "@/components/ui/HeaderBar/HeaderBar";
+import { useNotification } from "@/components/ui/NotificationBanner/NotificationContext";
+import { authService } from "@/services/auth.service";
+import { getShopErrorMessage, shopService } from "@/services/shop.service";
 import { useUserCoins } from "@/shared/hooks/useUserCoins";
 
-import CategoryList from "../components/common/CategoryList";
-import EmptyState from "../components/common/EmptyState";
-import FilterList from "../components/common/FilterList";
-import ProductGrid from "../components/common/ProductGrid";
-import SearchBar from "../components/common/SearchBar";
-
-import MyOfferCard from "../components/cards/MyOfferCard";
-
-import CreateListingModal from "../components/modals/CreateListingModal";
-import OfferModal from "../components/modals/OfferModal";
-import ProductDetailsModal from "../components/modals/ProductDetailsModal";
-import SwapMatchesModal from "../components/modals/SwapMatchesModal";
-
+import CreateListingModal from "../components/CreateListingModal";
+import MyOfferCard from "../components/MyOfferCard";
+import OfferModal from "../components/OfferModal";
+import { ProductGrid } from "../components/ProductCard";
+import ProductDetailsModal from "../components/ProductDetailsModal";
+import ShopFiltersBar from "../components/ShopFiltersBar";
+import { ShopEmptyState } from "../components/ShopShared";
 import useImagePicker from "../hooks/useImagePicker";
 import useListingForm from "../hooks/useListingForm";
 import useProductFilters from "../hooks/useProductFilters";
 import useProducts from "../hooks/useProducts";
 import useSwapOffers from "../hooks/useSwapOffers";
+import type { Product, ShopModalBanner, ShopTab } from "../types";
+import { validateListing } from "../utils/shopHelpers";
 
-import { CATEGORIES } from "../data/categories";
-
-import type { Product } from "../types/product";
-import type { ShopTab } from "../types/shop";
-
-import {
-  getPriceLabel,
-  getTypeLabel,
-} from "../utils/formatters";
-import { validateListing } from "../utils/validation";
-
-import { uploadProductImages } from "../../../services/shop.service";
-
-function getApiErrorMessage(error: unknown): string {
-  if (!axios.isAxiosError(error)) {
-    return error instanceof Error
-      ? error.message
-      : "An unexpected error occurred.";
-  }
-
-  if (!error.response) {
-    return `Could not reach the server (${error.message}). Check that the API is running and the phone is on the same network.`;
-  }
-
-  const { status, data } = error.response;
-
-  if (data && typeof data === "object") {
-    const responseData = data as Record<string, unknown>;
-    const errors = responseData.errors;
-
-    if (errors && typeof errors === "object") {
-      const messages = Object.values(errors)
-        .flatMap((value) => (Array.isArray(value) ? value : [value]))
-        .filter((value): value is string => typeof value === "string");
-
-      if (messages.length > 0) {
-        return `Request failed (${status}): ${messages.join(" ")}`;
-      }
-    }
-
-    if (typeof responseData.message === "string") {
-      return `Request failed (${status}): ${responseData.message}`;
-    }
-
-    if (typeof responseData.title === "string") {
-      return `Request failed (${status}): ${responseData.title}`;
-    }
-  }
-
-  return `The server rejected the request (HTTP ${status}).`;
+interface TabLayout {
+  x: number;
+  width: number;
 }
 
 export default function ShopScreen() {
   const { width } = useWindowDimensions();
-  const { coins } = useUserCoins();
+  const { coins, setCoins } = useUserCoins();
+  const { showNotification } = useNotification();
 
   const {
     products,
-    addProduct,
-    setProducts,
-    removeProduct,
     myProducts,
-    swapProducts,
+    currentUserId,
     isLoading,
+    isRefreshing,
     isCreating,
     error,
+    refreshProducts,
+    addProduct,
+    updateProductImages,
+    removeProduct,
   } = useProducts();
 
   const {
@@ -111,13 +69,26 @@ export default function ShopScreen() {
     selectedFilter,
     setSelectedFilter,
     filteredProducts,
+    resetFilters,
   } = useProductFilters(products);
 
   const form = useListingForm();
 
-  const { pickImages, removeImage } = useImagePicker(
+  const [createBanner, setCreateBanner] = useState<ShopModalBanner | null>(
+    null,
+  );
+
+  const showCreateBanner = useCallback(
+    (payload: Omit<ShopModalBanner, "id">) => {
+      setCreateBanner({ id: Date.now(), ...payload });
+    },
+    [],
+  );
+
+  const { pickImages, removeImage, isPickingImages } = useImagePicker(
     form.images,
-    form.setImages
+    form.setImages,
+    showCreateBanner,
   );
 
   const {
@@ -130,329 +101,342 @@ export default function ShopScreen() {
     getSelectedOffer,
   } = useSwapOffers();
 
-  const [activeTab, setActiveTab] =
-    useState<ShopTab>("marketplace");
-
+  const [activeTab, setActiveTab] = useState<ShopTab>("marketplace");
   const activeTabRef = useRef<ShopTab>("marketplace");
 
-  // Widths of tab labels.
-  const [marketplaceTextWidth, setMarketplaceTextWidth] = useState(0);
-  const [myOffersTextWidth, setMyOffersTextWidth] = useState(0);
+  const [tabLayouts, setTabLayouts] = useState<Record<ShopTab, TabLayout>>({
+    marketplace: { x: 0, width: 0 },
+    myOffers: { x: 0, width: 0 },
+  });
 
-  const [pageWidth, setPageWidth] = useState(width - 40);
-
-  const pageWidthRef = useRef(width - 40);
+  const [pageWidth, setPageWidth] = useState(Math.max(width - 40, 1));
+  const pageWidthRef = useRef(Math.max(width - 40, 1));
   const gestureStartX = useRef(0);
+  const pagePosition = useRef(new Animated.Value(0)).current;
 
-  // Position of the complete two-page container.
-  const pagePosition = useRef(
-    new Animated.Value(0)
-  ).current;
+  const [createListingVisible, setCreateListingVisible] = useState(false);
+  const [productDetailsVisible, setProductDetailsVisible] = useState(false);
+  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const [deletingProductId, setDeletingProductId] = useState<string | null>(
+    null,
+  );
 
-  // Move to the selected page.
-  const switchTab = (tab: ShopTab) => {
-    activeTabRef.current = tab;
-    setActiveTab(tab);
+  const syncCoins = useCallback(async () => {
+    try {
+      const profile = await authService.getMe();
+      setCoins(profile.coinsBalance);
+    } catch {
+      // Keep cached balance if offline
+    }
+  }, [setCoins]);
 
-    Animated.spring(pagePosition, {
-      toValue: tab === "myOffers" ? -pageWidthRef.current : 0,
-      tension: 75,
-      friction: 14,
-      useNativeDriver: true,
-    }).start();
-  };
+  useFocusEffect(
+    useCallback(() => {
+      void syncCoins();
+    }, [syncCoins]),
+  );
 
-  // Move the underline together with the page animation.
-  const indicatorPosition = pagePosition.interpolate({
-    inputRange: [
-      -Math.max(pageWidth, 1),
-      0,
-    ],
-    outputRange: [
-      marketplaceTextWidth + 24,
-      0,
-    ],
+  const handleRefresh = useCallback(async () => {
+    await Promise.all([refreshProducts(), syncCoins()]);
+  }, [refreshProducts, syncCoins]);
+
+  const switchTab = useCallback(
+    (tab: ShopTab) => {
+      activeTabRef.current = tab;
+      setActiveTab(tab);
+
+      Animated.spring(pagePosition, {
+        toValue: tab === "myOffers" ? -pageWidthRef.current : 0,
+        damping: 22,
+        stiffness: 200,
+        mass: 0.9,
+        useNativeDriver: true,
+      }).start();
+    },
+    [pagePosition],
+  );
+
+  const hasTabLayouts =
+    tabLayouts.marketplace.width > 0 && tabLayouts.myOffers.width > 0;
+
+  const indicatorTranslateX = pagePosition.interpolate({
+    inputRange: [-Math.max(pageWidth, 1), 0],
+    outputRange: [tabLayouts.myOffers.x, tabLayouts.marketplace.x],
     extrapolate: "clamp",
   });
 
   const panResponder = useRef(
     PanResponder.create({
-      onMoveShouldSetPanResponder: (_, gestureState) =>
-        Math.abs(gestureState.dx) > 10 &&
-        Math.abs(gestureState.dx) >
-          Math.abs(gestureState.dy) * 1.3,
-
+      onMoveShouldSetPanResponder: (_, gesture) =>
+        Math.abs(gesture.dx) > 10 &&
+        Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.3,
       onPanResponderGrant: () => {
         pagePosition.stopAnimation((value) => {
           gestureStartX.current = value;
         });
       },
-
-      onPanResponderMove: (_, gestureState) => {
-        const nextPosition =
-          gestureStartX.current + gestureState.dx;
-
-        const clampedPosition = Math.max(
-          -pageWidthRef.current,
-          Math.min(0, nextPosition)
-        );
-
-        pagePosition.setValue(clampedPosition);
+      onPanResponderMove: (_, gesture) => {
+        const next = gestureStartX.current + gesture.dx;
+        const clamped = Math.max(-pageWidthRef.current, Math.min(0, next));
+        pagePosition.setValue(clamped);
       },
-
-      onPanResponderRelease: (_, gestureState) => {
+      onPanResponderRelease: (_, gesture) => {
         const currentWidth = pageWidthRef.current;
-
         let nextTab: ShopTab;
 
-        if (gestureState.dx < -50) {
+        if (gesture.dx < -50) {
           nextTab = "myOffers";
-        } else if (gestureState.dx > 50) {
+        } else if (gesture.dx > 50) {
           nextTab = "marketplace";
         } else {
           nextTab =
-            Math.abs(gestureStartX.current + gestureState.dx) >
-            currentWidth / 2
+            Math.abs(gestureStartX.current + gesture.dx) > currentWidth / 2
               ? "myOffers"
               : "marketplace";
         }
 
         switchTab(nextTab);
       },
-
       onPanResponderTerminate: () => {
         switchTab(activeTabRef.current);
       },
-    })
+    }),
   ).current;
 
-  const [createListingVisible, setCreateListingVisible] =
-    useState(false);
-
-  const [productDetailsVisible, setProductDetailsVisible] =
-    useState(false);
-
-  const [swapMatchesVisible, setSwapMatchesVisible] =
-    useState(false);
-
-  const [selectedProduct, setSelectedProduct] =
-    useState<Product | null>(null);
-
-  const [newSwapProduct, setNewSwapProduct] =
-    useState<Product | null>(null);
-
-  const [deletingProductId, setDeletingProductId] =
-    useState<string | null>(null);
-
-  const openCreateModal = () => {
+  const openCreateModal = useCallback(() => {
+    setCreateBanner(null);
     setCreateListingVisible(true);
-  };
+  }, []);
 
-  const closeCreateModal = () => {
+  const closeCreateModal = useCallback(() => {
+    setCreateBanner(null);
     setCreateListingVisible(false);
-  };
+  }, []);
 
-  const openProductDetails = (product: Product) => {
+  const openProductDetails = useCallback((product: Product) => {
     setSelectedProduct(product);
     setProductDetailsVisible(true);
-  };
+  }, []);
 
-  const closeProductDetails = () => {
+  const closeProductDetails = useCallback(() => {
     setProductDetailsVisible(false);
     setSelectedProduct(null);
-  };
+  }, []);
 
-  const deleteListing = async (product: Product) => {
-    try {
-      setDeletingProductId(product.id);
-      await removeProduct(product.id);
-      Alert.alert("Listing deleted", "Your listing has been removed.");
-    } catch (error) {
-      Alert.alert("Deletion failed", getApiErrorMessage(error));
-    } finally {
-      setDeletingProductId(null);
-    }
-  };
+  const deleteListing = useCallback(
+    async (product: Product) => {
+      try {
+        setDeletingProductId(product.id);
+        await removeProduct(product.id);
+        showNotification({
+          title: "Listing deleted",
+          message: `"${product.title}" has been removed.`,
+          variant: "info",
+        });
+      } catch (err) {
+        showNotification({
+          title: "Deletion failed",
+          message: getShopErrorMessage(err),
+          variant: "error",
+        });
+      } finally {
+        setDeletingProductId(null);
+      }
+    },
+    [removeProduct, showNotification],
+  );
 
-  const confirmDeleteListing = (product: Product) => {
-    Alert.alert(
-      "Delete listing?",
-      `Are you sure you want to delete "${product.title}"? This cannot be undone.`,
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Delete",
-          style: "destructive",
-          onPress: () => {
-            void deleteListing(product);
-          },
-        },
-      ]
-    );
-  };
-
-  const startOffer = (product: Product) => {
-    closeProductDetails();
-
-    if (myProducts.length === 0) {
+  const confirmDeleteListing = useCallback(
+    (product: Product) => {
       Alert.alert(
-        "Your listing is needed",
-        "To propose an exchange, first publish your own listing with the type Swap.",
+        "Delete listing?",
+        `Are you sure you want to delete "${product.title}"? This cannot be undone.`,
         [
+          { text: "Cancel", style: "cancel" },
           {
-            text: "Not now",
-            style: "cancel",
+            text: "Delete",
+            style: "destructive",
+            onPress: () => {
+              void deleteListing(product);
+            },
           },
-          {
-            text: "Create listing",
-            onPress: openCreateModal,
-          },
-        ]
+        ],
       );
+    },
+    [deleteListing],
+  );
 
-      return;
-    }
+  const startOffer = useCallback(
+    (product: Product) => {
+      closeProductDetails();
 
-    openOffer(product);
-  };
+      if (myProducts.length === 0) {
+        showNotification({
+          title: "Your listing is needed",
+          message:
+            "Publish your own Swap listing first to propose an exchange.",
+          variant: "warning",
+        });
+        openCreateModal();
+        return;
+      }
 
-  const sendOffer = () => {
-    if (!offerTarget || selectedOfferId === null) {
-      Alert.alert(
-        "Choose your item",
-        "Select the listing you want to offer in exchange."
-      );
+      openOffer(product);
+    },
+    [
+      closeProductDetails,
+      myProducts.length,
+      openCreateModal,
+      openOffer,
+      showNotification,
+    ],
+  );
 
-      return;
-    }
+  const sendOffer = useCallback(() => {
+    if (!offerTarget || selectedOfferId === null) return;
 
     const offeredProduct = getSelectedOffer(myProducts);
-
     if (!offeredProduct) {
-      Alert.alert(
-        "Listing not found",
-        "The selected listing is no longer available."
-      );
-
+      closeOffer();
+      showNotification({
+        title: "Listing not found",
+        message: "The selected listing is no longer available.",
+        variant: "error",
+      });
       return;
     }
 
     const target = offerTarget;
-
     closeOffer();
 
-    Alert.alert(
-      "Exchange proposal sent",
-      `You offered "${offeredProduct.title}" to ${target.seller} in exchange for "${target.title}".`
-    );
-  };
-
-  const publishListing = async () => {
-    const validation = validateListing({
-      title: form.title,
-      description: form.description,
-      category: form.category,
-      type: form.type,
-      price: form.price,
-      condition: form.condition,
-      location: form.location,
-      phone: form.phone,
-      images: form.images,
+    showNotification({
+      title: "Exchange proposal sent",
+      message: `Offered "${offeredProduct.title}" to ${target.seller} for "${target.title}".`,
+      variant: "success",
     });
+  }, [
+    closeOffer,
+    getSelectedOffer,
+    myProducts,
+    offerTarget,
+    selectedOfferId,
+    showNotification,
+  ]);
 
+  const publishListing = useCallback(async () => {
+    const validation = validateListing(form.getFormData());
     if (!validation.isValid) {
-      Alert.alert(
-        validation.errorTitle ?? "Invalid listing",
-        validation.errorMessage ?? "Please check the form."
-      );
-
+      showCreateBanner({
+        title: validation.errorTitle ?? "Invalid listing",
+        message: validation.errorMessage ?? "Please check the form.",
+        variant: "error",
+      });
       return;
     }
+
+    setCreateBanner(null);
 
     try {
       const createdProduct = await addProduct({
         title: form.title.trim(),
         description: form.description.trim(),
         category: form.category,
-        price: form.type === "sale" ? Number(form.price) : 0,
+        price: form.type === "sale" ? Number(form.price.trim()) : 0,
         type: form.type,
         condition: form.condition,
         location: form.location.trim(),
         phone: form.phone.trim(),
       });
 
-      let imagesUploaded = true;
       let imageUploadError: unknown = null;
 
-      try {
-        const uploadedImages = await uploadProductImages(
-          createdProduct.id,
-          form.images
-        );
-
-        setProducts((currentProducts) =>
-          currentProducts.map((product) =>
-            product.id === createdProduct.id
-              ? { ...product, images: uploadedImages }
-              : product
-          )
-        );
-      } catch (error) {
-        imagesUploaded = false;
-        imageUploadError = error;
+      if (form.images.length > 0) {
+        try {
+          const uploadedImages = await shopService.uploadProductImages(
+            createdProduct.id,
+            form.images,
+          );
+          updateProductImages(createdProduct.id, uploadedImages);
+        } catch (err) {
+          imageUploadError = err;
+        }
       }
 
-      setSearch("");
-      setSelectedCategory("All");
-      setSelectedFilter("all");
-
+      resetFilters();
       closeCreateModal();
       form.resetForm();
 
-      if (imagesUploaded) {
-        Alert.alert(
-          "Published",
-          "Your listing and photos are now visible to students."
-        );
+      if (imageUploadError) {
+        showNotification({
+          title: "Published without photos",
+          message: `Listing created, but photo upload failed: ${getShopErrorMessage(imageUploadError)}`,
+          variant: "warning",
+        });
       } else {
-        Alert.alert(
-          "Listing published",
-          `Your listing was created, but photo upload failed.${imageUploadError ? `\n\n${getApiErrorMessage(imageUploadError)}` : ""}`
-        );
+        showNotification({
+          title: "Listing published",
+          message: "Your listing is now visible to students.",
+          variant: "success",
+        });
       }
-    } catch (error) {
-      Alert.alert("Publication failed", getApiErrorMessage(error));
+    } catch (err) {
+      showCreateBanner({
+        title: "Publication failed",
+        message: getShopErrorMessage(err),
+        variant: "error",
+      });
     }
-  };
+  }, [
+    addProduct,
+    closeCreateModal,
+    form,
+    resetFilters,
+    showCreateBanner,
+    showNotification,
+    updateProductImages,
+  ]);
 
-  const closeSwapMatches = () => {
-    setSwapMatchesVisible(false);
-    setNewSwapProduct(null);
+  const handleProductAction = useCallback(
+    (product: Product) => {
+      if (product.type === "swap") {
+        startOffer(product);
+        return;
+      }
 
-    Alert.alert(
-      "Published",
-      "Your swap listing is now visible to students."
-    );
-  };
+      closeProductDetails();
 
-  const openOfferFromSwapModal = (product: Product) => {
-    setSwapMatchesVisible(false);
-    startOffer(product);
-  };
+      const dialNumber = product.phone.replace(/[^\d+]/g, "");
+      Alert.alert("Contact seller", `${product.seller}\n${product.phone}`, [
+        { text: "Close", style: "cancel" },
+        ...(dialNumber
+          ? [
+              {
+                text: "Call",
+                onPress: () => {
+                  void Linking.openURL(`tel:${dialNumber}`);
+                },
+              },
+            ]
+          : []),
+      ]);
+    },
+    [closeProductDetails, startOffer],
+  );
 
-  const handleProductAction = (product: Product) => {
-    if (product.type === "swap") {
-      startOffer(product);
-      return;
-    }
-
-    closeProductDetails();
-
-    Alert.alert(
-      "Contact seller",
-      `Contact ${product.seller}:\n${product.phone}`
-    );
-  };
+  const renderErrorCard = () => (
+    <View style={styles.errorCard} accessibilityRole="alert">
+      <Text style={styles.errorTitle}>Could not load listings</Text>
+      <Text style={styles.errorMessage}>{error}</Text>
+      <Pressable
+        onPress={handleRefresh}
+        accessibilityRole="button"
+        style={({ pressed }) => [styles.retryBtn, pressed && styles.pressed]}
+      >
+        <RefreshCw size={15} color="#003C7D" strokeWidth={2.2} />
+        <Text style={styles.retryBtnText}>Try again</Text>
+      </Pressable>
+    </View>
+  );
 
   const renderMarketplace = () => (
     <ScrollView
@@ -460,42 +444,36 @@ export default function ShopScreen() {
       contentContainerStyle={styles.scrollContent}
       showsVerticalScrollIndicator={false}
       nestedScrollEnabled
+      refreshControl={
+        <RefreshControl
+          refreshing={isRefreshing}
+          onRefresh={handleRefresh}
+          tintColor="#003C7D"
+        />
+      }
     >
-      <SearchBar
-        value={search}
-        onChangeText={setSearch}
-      />
-
-      <CategoryList
+      <ShopFiltersBar
+        search={search}
+        onChangeSearch={setSearch}
         selectedCategory={selectedCategory}
         onSelectCategory={setSelectedCategory}
-      />
-
-      <FilterList
         selectedFilter={selectedFilter}
         onSelectFilter={setSelectedFilter}
       />
 
-      <Text style={styles.sectionTitle}>
-        Latest listings
-      </Text>
+      <Text style={styles.sectionTitle}>Latest listings</Text>
 
       {isLoading ? (
-        <Text style={styles.statusText}>
-          Loading products...
-        </Text>
+        <ActivityIndicator color="#003C7D" style={styles.loader} />
       ) : error ? (
-        <Text style={styles.errorText}>
-          {error}
-        </Text>
+        renderErrorCard()
       ) : filteredProducts.length > 0 ? (
         <ProductGrid
           products={filteredProducts}
           onProductPress={openProductDetails}
-          getPriceLabel={getPriceLabel}
         />
       ) : (
-        <EmptyState />
+        <ShopEmptyState variant="search" />
       )}
     </ScrollView>
   );
@@ -506,36 +484,36 @@ export default function ShopScreen() {
       contentContainerStyle={styles.scrollContent}
       showsVerticalScrollIndicator={false}
       nestedScrollEnabled
+      refreshControl={
+        <RefreshControl
+          refreshing={isRefreshing}
+          onRefresh={handleRefresh}
+          tintColor="#003C7D"
+        />
+      }
     >
-      <Text style={styles.myOffersTitle}>
-        My listings
-      </Text>
-
+      <Text style={styles.myOffersTitle}>My listings</Text>
       <Text style={styles.myOffersSubtitle}>
         Manage the products you have published.
       </Text>
 
       {isLoading ? (
-        <Text style={styles.statusText}>
-          Loading products...
-        </Text>
+        <ActivityIndicator color="#003C7D" style={styles.loader} />
       ) : error ? (
-        <Text style={styles.errorText}>
-          {error}
-        </Text>
+        renderErrorCard()
       ) : myProducts.length > 0 ? (
         myProducts.map((product) => (
           <MyOfferCard
             key={product.id}
             product={product}
-            selected={false}
             onPress={() => openProductDetails(product)}
             onDelete={() => confirmDeleteListing(product)}
             isDeleting={deletingProductId === product.id}
           />
         ))
       ) : (
-        <EmptyState
+        <ShopEmptyState
+          variant="box"
           title="No listings yet"
           message="Publish your first product to see it here."
         />
@@ -543,29 +521,39 @@ export default function ShopScreen() {
     </ScrollView>
   );
 
+  const isSelectedOwnProduct = Boolean(
+    selectedProduct &&
+    currentUserId &&
+    selectedProduct.sellerId === currentUserId,
+  );
+
   return (
     <View style={styles.screen}>
       <HeaderBar title="Flea Market" coins={coins} />
 
       <View style={styles.content}>
-        {/* Tabs */}
-        <View style={styles.tabs}>
-          <View style={styles.tabButtons}>
+        <View style={styles.tabsRow}>
+          <View style={styles.tabButtons} accessibilityRole="tablist">
             <Pressable
-              style={styles.tabButton}
+              style={({ pressed }) => [
+                styles.tabButton,
+                pressed && styles.tabPressed,
+              ]}
               onPress={() => switchTab("marketplace")}
-              accessibilityRole="tab"
-              accessibilityState={{
-                selected: activeTab === "marketplace",
+              onLayout={(event) => {
+                const { x, width: tabWidth } = event.nativeEvent.layout;
+                setTabLayouts((prev) => ({
+                  ...prev,
+                  marketplace: { x, width: tabWidth },
+                }));
               }}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: activeTab === "marketplace" }}
             >
               <Text
-                onLayout={(event) =>
-                  setMarketplaceTextWidth(event.nativeEvent.layout.width)
-                }
                 style={[
-                  styles.tab,
-                  activeTab === "marketplace" && styles.activeTab,
+                  styles.tabLabel,
+                  activeTab === "marketplace" && styles.tabLabelActive,
                 ]}
               >
                 Marketplace
@@ -573,38 +561,38 @@ export default function ShopScreen() {
             </Pressable>
 
             <Pressable
-              style={styles.tabButton}
+              style={({ pressed }) => [
+                styles.tabButton,
+                pressed && styles.tabPressed,
+              ]}
               onPress={() => switchTab("myOffers")}
-              accessibilityRole="tab"
-              accessibilityState={{
-                selected: activeTab === "myOffers",
+              onLayout={(event) => {
+                const { x, width: tabWidth } = event.nativeEvent.layout;
+                setTabLayouts((prev) => ({
+                  ...prev,
+                  myOffers: { x, width: tabWidth },
+                }));
               }}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: activeTab === "myOffers" }}
             >
               <Text
-                onLayout={(event) =>
-                  setMyOffersTextWidth(event.nativeEvent.layout.width)
-                }
                 style={[
-                  styles.tab,
-                  activeTab === "myOffers" && styles.activeTab,
+                  styles.tabLabel,
+                  activeTab === "myOffers" && styles.tabLabelActive,
                 ]}
               >
                 My offers ({myProducts.length})
               </Text>
             </Pressable>
 
-            {marketplaceTextWidth > 0 && myOffersTextWidth > 0 && (
+            {hasTabLayouts && (
               <Animated.View
                 style={[
                   styles.tabIndicator,
                   {
-                    width:
-                      activeTab === "marketplace"
-                        ? marketplaceTextWidth
-                        : myOffersTextWidth,
-                    transform: [
-                      { translateX: indicatorPosition },
-                    ],
+                    width: tabLayouts[activeTab].width,
+                    transform: [{ translateX: indicatorTranslateX }],
                   },
                 ]}
               />
@@ -612,29 +600,28 @@ export default function ShopScreen() {
           </View>
 
           <Pressable
-            style={styles.addListingButton}
             onPress={openCreateModal}
+            accessibilityRole="button"
+            accessibilityLabel="Add listing"
+            style={({ pressed }) => [
+              styles.addListingBtn,
+              pressed && styles.pressed,
+            ]}
           >
-            <Text style={styles.addListingButtonText}>
-              + Add listing
-            </Text>
+            <Plus size={15} color="#FFFFFF" strokeWidth={2.5} />
+            <Text style={styles.addListingBtnText}>Add</Text>
           </Pressable>
         </View>
 
-        {/* Animated pages viewport */}
         <View
           style={styles.pagesViewport}
           onLayout={(event) => {
             const measuredWidth = event.nativeEvent.layout.width;
-
             if (measuredWidth > 0) {
               pageWidthRef.current = measuredWidth;
               setPageWidth(measuredWidth);
-
               pagePosition.setValue(
-                activeTabRef.current === "myOffers"
-                  ? -measuredWidth
-                  : 0
+                activeTabRef.current === "myOffers" ? -measuredWidth : 0,
               );
             }
           }}
@@ -645,9 +632,7 @@ export default function ShopScreen() {
               styles.pagesTrack,
               {
                 width: pageWidth * 2,
-                transform: [
-                  { translateX: pagePosition },
-                ],
+                transform: [{ translateX: pagePosition }],
               },
             ]}
           >
@@ -661,7 +646,10 @@ export default function ShopScreen() {
         visible={createListingVisible}
         onClose={closeCreateModal}
         onPublish={publishListing}
-        categories={CATEGORIES}
+        isPublishing={isCreating}
+        isPickingImages={isPickingImages}
+        banner={createBanner}
+        onDismissBanner={() => setCreateBanner(null)}
         images={form.images}
         onPickImages={pickImages}
         onRemoveImage={removeImage}
@@ -673,7 +661,6 @@ export default function ShopScreen() {
         onChangeCategory={form.setCategory}
         type={form.type}
         onChangeType={form.setType}
-        getTypeLabel={getTypeLabel}
         price={form.price}
         onChangePrice={form.setPrice}
         condition={form.condition}
@@ -682,25 +669,15 @@ export default function ShopScreen() {
         onChangeLocation={form.setLocation}
         phone={form.phone}
         onChangePhone={form.setPhone}
-        isPublishing={isCreating}
       />
 
       <ProductDetailsModal
         visible={productDetailsVisible}
         product={selectedProduct}
-        imageWidth={width - 66}
+        imageWidth={width - 36}
+        isOwnProduct={isSelectedOwnProduct}
         onClose={closeProductDetails}
         onAction={handleProductAction}
-        getPriceLabel={getPriceLabel}
-        getTypeLabel={getTypeLabel}
-      />
-
-      <SwapMatchesModal
-        visible={swapMatchesVisible}
-        product={newSwapProduct}
-        matches={swapProducts}
-        onClose={closeSwapMatches}
-        onProposeExchange={openOfferFromSwapModal}
       />
 
       <OfferModal
@@ -724,59 +701,62 @@ const styles = StyleSheet.create({
   content: {
     flex: 1,
     paddingHorizontal: 20,
-    paddingTop: 12,
+    paddingTop: 6,
   },
-  tabs: {
+  tabsRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: 22,
+    marginBottom: 16,
     borderBottomWidth: 1,
-    borderBottomColor: "#E4E0D9",
+    borderBottomColor: "#E3E1DB",
   },
   tabButtons: {
     flex: 1,
     flexDirection: "row",
-    justifyContent: "flex-start",
     alignItems: "center",
+    gap: 16,
     position: "relative",
   },
   tabButton: {
-    alignItems: "flex-start",
-    justifyContent: "flex-start",
-    paddingHorizontal: 6,
-    marginRight: 12,
-  },
-  tab: {
-    color: "#77716B",
-    fontSize: 13,
-    fontWeight: "600",
+    paddingTop: 4,
     paddingBottom: 12,
-    paddingTop: 2,
   },
-  activeTab: {
+  tabPressed: {
+    opacity: 0.72,
+  },
+  tabLabel: {
+    fontFamily: "Onest_600SemiBold",
+    fontSize: 14.5,
+    color: "#6E727A",
+  },
+  tabLabelActive: {
+    fontFamily: "Onest_700Bold",
     color: "#003C7D",
   },
   tabIndicator: {
     position: "absolute",
-    bottom: 0,
-    left: 6,
-    height: 3,
+    bottom: -1,
+    left: 0,
+    height: 2.5,
     backgroundColor: "#003C7D",
     borderRadius: 2,
   },
-  addListingButton: {
+  addListingBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
     backgroundColor: "#003C7D",
     paddingHorizontal: 13,
-    paddingVertical: 9,
-    borderRadius: 10,
+    height: 34,
+    borderRadius: 17,
     marginBottom: 8,
-    marginLeft: 12,
+    marginLeft: 10,
   },
-  addListingButtonText: {
+  addListingBtnText: {
+    fontFamily: "Onest_700Bold",
+    fontSize: 13,
     color: "#FFFFFF",
-    fontSize: 11,
-    fontWeight: "800",
   },
   pagesViewport: {
     flex: 1,
@@ -790,33 +770,70 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   scrollContent: {
-    paddingBottom: 35,
+    paddingBottom: 28,
+    flexGrow: 1,
   },
   sectionTitle: {
-    color: "#17161A",
+    fontFamily: "Onest_700Bold",
     fontSize: 17,
-    fontWeight: "800",
-    marginBottom: 14,
-  },
-  statusText: {
-    color: "#77716B",
-    fontSize: 14,
-    marginVertical: 16,
-  },
-  errorText: {
-    color: "#C62828",
-    fontSize: 14,
-    marginVertical: 16,
+    color: "#17161A",
+    letterSpacing: -0.2,
+    marginBottom: 12,
   },
   myOffersTitle: {
+    fontFamily: "Onest_800ExtraBold",
+    fontSize: 22,
     color: "#17161A",
-    fontSize: 23,
-    fontWeight: "800",
-    marginBottom: 5,
+    letterSpacing: -0.4,
+    marginBottom: 4,
   },
   myOffersSubtitle: {
-    color: "#77716B",
-    fontSize: 12,
-    marginBottom: 20,
+    fontFamily: "Onest_400Regular",
+    fontSize: 13.5,
+    color: "#6B665F",
+    marginBottom: 16,
+  },
+  loader: {
+    marginTop: 32,
+  },
+  errorCard: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: "#F5D0D0",
+    padding: 16,
+    gap: 6,
+    marginTop: 8,
+  },
+  errorTitle: {
+    fontFamily: "Onest_700Bold",
+    fontSize: 15,
+    color: "#B91C1C",
+  },
+  errorMessage: {
+    fontFamily: "Onest_400Regular",
+    fontSize: 13.5,
+    lineHeight: 19,
+    color: "#5F5A55",
+  },
+  retryBtn: {
+    alignSelf: "flex-start",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    marginTop: 6,
+    backgroundColor: "#EAF1FA",
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 12,
+  },
+  retryBtnText: {
+    fontFamily: "Onest_700Bold",
+    fontSize: 13.5,
+    color: "#003C7D",
+  },
+  pressed: {
+    opacity: 0.82,
+    transform: [{ scale: 0.97 }],
   },
 });

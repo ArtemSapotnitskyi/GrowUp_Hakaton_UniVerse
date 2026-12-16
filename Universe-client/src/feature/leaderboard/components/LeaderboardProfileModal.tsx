@@ -13,6 +13,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
+import NotificationBanner from "@/components/ui/NotificationBanner/NotificationBanner";
 import { DefaultAvatarId, PublicLeaderboardProfile } from "../types/index";
 import { DEFAULT_AVATARS } from "../data/defaultAvatars";
 import { CloseIcon, UserAvatar } from "./LeaderboardShared";
@@ -28,10 +29,19 @@ const ClearInputIcon = () => (
   </Svg>
 );
 
+export interface LeaderboardModalError {
+  id: number;
+  title: string;
+  message: string;
+}
+
 interface LeaderboardProfileModalProps {
   visible: boolean;
   mode: "create" | "edit";
   initialProfile?: PublicLeaderboardProfile | null;
+  isSubmitting?: boolean;
+  error?: LeaderboardModalError | null;
+  onDismissError?: () => void;
   onSubmit: (profile: PublicLeaderboardProfile) => void;
   onCancel: () => void;
 }
@@ -57,6 +67,9 @@ export default function LeaderboardProfileModal({
   visible,
   mode,
   initialProfile,
+  isSubmitting = false,
+  error = null,
+  onDismissError,
   onSubmit,
   onCancel,
 }: LeaderboardProfileModalProps) {
@@ -91,11 +104,11 @@ export default function LeaderboardProfileModal({
   }, [visible, initialProfile, slideAnim]);
 
   const trimmedName = userName.trim();
-  const error = validateUserName(userName);
-  const canSubmit = error === null;
+  const validationError = validateUserName(userName);
+  const canSubmit = validationError === null && !isSubmitting;
   const isCreate = mode === "create";
   const hasName = trimmedName.length > 0;
-  const showError = touched && Boolean(error);
+  const showError = touched && Boolean(validationError);
 
   const handleSave = () => {
     setTouched(true);
@@ -115,199 +128,224 @@ export default function LeaderboardProfileModal({
       statusBarTranslucent
       onRequestClose={onCancel}
     >
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
-        style={styles.overlay}
-      >
-        <Pressable
-          style={StyleSheet.absoluteFill}
-          onPress={onCancel}
-          accessibilityRole="button"
-          accessibilityLabel="Close modal"
-        />
-
-        <Animated.View
-          style={[
-            styles.sheet,
-            {
-              paddingBottom: Math.max(insets.bottom, 16) + 4,
-              transform: [{ translateY: slideAnim }],
-            },
-          ]}
+      <View style={styles.modalRoot}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          style={styles.overlay}
         >
-          <View style={styles.handleWrap}>
-            <View style={styles.handle} />
-          </View>
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={onCancel}
+            accessibilityRole="button"
+            accessibilityLabel="Close modal"
+          />
 
-          <View style={styles.headerRow}>
-            <View style={styles.headerTextWrap}>
-              <Text style={styles.title}>
-                {isCreate ? "Join Leaderboard" : "Edit Public Profile"}
-              </Text>
-              <Text style={styles.subtitle}>
-                Your real name stays hidden from other students
-              </Text>
-            </View>
-
-            <Pressable
-              onPress={onCancel}
-              accessibilityRole="button"
-              accessibilityLabel="Close"
-              style={({ pressed }) => [
-                styles.closeBtn,
-                pressed && styles.pressed,
-              ]}
-            >
-              <CloseIcon color="#17161A" />
-            </Pressable>
-          </View>
-
-          <ScrollView
-            showsVerticalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={styles.body}
+          <Animated.View
+            style={[
+              styles.sheet,
+              {
+                paddingBottom: Math.max(insets.bottom, 16) + 4,
+                transform: [{ translateY: slideAnim }],
+              },
+            ]}
           >
-            {/* Centered Identity Preview */}
-            <View style={styles.previewWrap}>
-              <View style={styles.previewAvatarFrame}>
-                <UserAvatar
-                  avatarUrl={selectedAvatar}
-                  userName={trimmedName || "You"}
-                  size={84}
-                />
-              </View>
-
-              <Text
-                style={[
-                  styles.previewName,
-                  !hasName && styles.previewNamePlaceholder,
-                ]}
-                numberOfLines={1}
-              >
-                {hasName ? trimmedName : "your_nickname"}
-              </Text>
+            <View style={styles.handleWrap}>
+              <View style={styles.handle} />
             </View>
 
-            {/* Avatar Grid */}
-            <View style={styles.fieldBlock}>
-              <Text style={styles.fieldLabel}>Avatar</Text>
-
-              <View style={styles.avatarGrid}>
-                {DEFAULT_AVATARS.map((preset) => {
-                  const isSelected = selectedAvatar === preset.id;
-                  return (
-                    <View key={preset.id} style={styles.avatarCell}>
-                      <Pressable
-                        onPress={() =>
-                          setSelectedAvatar(preset.id as DefaultAvatarId)
-                        }
-                        accessibilityRole="button"
-                        accessibilityState={{ selected: isSelected }}
-                        accessibilityLabel={`Avatar ${preset.label}`}
-                        style={({ pressed }) => [
-                          styles.avatarRing,
-                          isSelected && styles.avatarRingSelected,
-                          pressed && styles.avatarPressed,
-                        ]}
-                      >
-                        <UserAvatar
-                          avatarUrl={preset.id}
-                          userName={preset.label}
-                          size={56}
-                        />
-                      </Pressable>
-                    </View>
-                  );
-                })}
-              </View>
-            </View>
-
-            {/* Username Field */}
-            <View style={styles.fieldBlock}>
-              <View style={styles.fieldHeaderRow}>
-                <Text style={styles.fieldLabel}>Username</Text>
-                <Text
-                  style={[styles.counterText, showError && styles.errorText]}
-                >
-                  {trimmedName.length}/{MAX_LENGTH}
+            <View style={styles.headerRow}>
+              <View style={styles.headerTextWrap}>
+                <Text style={styles.title}>
+                  {isCreate ? "Join Leaderboard" : "Edit Public Profile"}
+                </Text>
+                <Text style={styles.subtitle}>
+                  Your real name stays hidden from other students
                 </Text>
               </View>
 
-              <View
-                style={[
-                  styles.inputWrap,
-                  isInputFocused && styles.inputWrapFocused,
-                  showError && styles.inputWrapError,
+              <Pressable
+                onPress={onCancel}
+                accessibilityRole="button"
+                accessibilityLabel="Close"
+                style={({ pressed }) => [
+                  styles.closeBtn,
+                  pressed && styles.pressed,
                 ]}
               >
-                <TextInput
-                  value={userName}
-                  onChangeText={(text) => {
-                    setUserName(text);
-                    if (!touched) setTouched(true);
-                  }}
-                  onFocus={() => setIsInputFocused(true)}
-                  onBlur={() => setIsInputFocused(false)}
-                  placeholder="e.g. night_fox"
-                  placeholderTextColor="#9A948C"
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  maxLength={MAX_LENGTH}
-                  returnKeyType="done"
-                  onSubmitEditing={handleSave}
-                  style={styles.input}
-                />
+                <CloseIcon color="#17161A" />
+              </Pressable>
+            </View>
 
-                {userName.length > 0 && (
-                  <Pressable
-                    onPress={() => {
-                      setUserName("");
-                      setTouched(true);
-                    }}
-                    hitSlop={8}
-                    accessibilityRole="button"
-                    accessibilityLabel="Clear username"
-                    style={({ pressed }) => [
-                      styles.clearBtn,
-                      pressed && styles.pressed,
-                    ]}
-                  >
-                    <ClearInputIcon />
-                  </Pressable>
-                )}
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={styles.body}
+            >
+              {/* Centered Identity Preview */}
+              <View style={styles.previewWrap}>
+                <View style={styles.previewAvatarFrame}>
+                  <UserAvatar
+                    avatarUrl={selectedAvatar}
+                    userName={trimmedName || "You"}
+                    size={84}
+                  />
+                </View>
+
+                <Text
+                  style={[
+                    styles.previewName,
+                    !hasName && styles.previewNamePlaceholder,
+                  ]}
+                  numberOfLines={1}
+                >
+                  {hasName ? trimmedName : "your_nickname"}
+                </Text>
               </View>
 
-              <Text style={[styles.helperText, showError && styles.errorText]}>
-                {showError
-                  ? error
-                  : `${MIN_LENGTH}–${MAX_LENGTH} characters, no spaces`}
-              </Text>
-            </View>
-          </ScrollView>
+              {/* Avatar Grid */}
+              <View style={styles.fieldBlock}>
+                <Text style={styles.fieldLabel}>Avatar</Text>
 
-          <View style={styles.footer}>
-            <Pressable
-              onPress={handleSave}
-              disabled={!canSubmit}
-              accessibilityRole="button"
-              style={({ pressed }) => [
-                styles.primaryBtn,
-                !canSubmit && styles.primaryBtnDisabled,
-                pressed && canSubmit && styles.pressed,
-              ]}
-            >
-              <Text style={styles.primaryBtnText}>
-                {isCreate ? "Join Leaderboard" : "Save changes"}
-              </Text>
-            </Pressable>
-          </View>
-        </Animated.View>
-      </KeyboardAvoidingView>
+                <View style={styles.avatarGrid}>
+                  {DEFAULT_AVATARS.map((preset) => {
+                    const isSelected = selectedAvatar === preset.id;
+                    return (
+                      <View key={preset.id} style={styles.avatarCell}>
+                        <Pressable
+                          onPress={() =>
+                            setSelectedAvatar(preset.id as DefaultAvatarId)
+                          }
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: isSelected }}
+                          accessibilityLabel={`Avatar ${preset.label}`}
+                          style={({ pressed }) => [
+                            styles.avatarRing,
+                            isSelected && styles.avatarRingSelected,
+                            pressed && styles.avatarPressed,
+                          ]}
+                        >
+                          <UserAvatar
+                            avatarUrl={preset.id}
+                            userName={preset.label}
+                            size={56}
+                          />
+                        </Pressable>
+                      </View>
+                    );
+                  })}
+                </View>
+              </View>
+
+              {/* Username Field */}
+              <View style={styles.fieldBlock}>
+                <View style={styles.fieldHeaderRow}>
+                  <Text style={styles.fieldLabel}>Username</Text>
+                  <Text
+                    style={[styles.counterText, showError && styles.errorText]}
+                  >
+                    {trimmedName.length}/{MAX_LENGTH}
+                  </Text>
+                </View>
+
+                <View
+                  style={[
+                    styles.inputWrap,
+                    isInputFocused && styles.inputWrapFocused,
+                    showError && styles.inputWrapError,
+                  ]}
+                >
+                  <TextInput
+                    value={userName}
+                    onChangeText={(text) => {
+                      setUserName(text);
+                      if (!touched) setTouched(true);
+                      if (error) onDismissError?.();
+                    }}
+                    onFocus={() => setIsInputFocused(true)}
+                    onBlur={() => setIsInputFocused(false)}
+                    placeholder="e.g. night_fox"
+                    placeholderTextColor="#9A948C"
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    maxLength={MAX_LENGTH}
+                    returnKeyType="done"
+                    onSubmitEditing={handleSave}
+                    style={styles.input}
+                  />
+
+                  {userName.length > 0 && (
+                    <Pressable
+                      onPress={() => {
+                        setUserName("");
+                        setTouched(true);
+                        if (error) onDismissError?.();
+                      }}
+                      hitSlop={8}
+                      accessibilityRole="button"
+                      accessibilityLabel="Clear username"
+                      style={({ pressed }) => [
+                        styles.clearBtn,
+                        pressed && styles.pressed,
+                      ]}
+                    >
+                      <ClearInputIcon />
+                    </Pressable>
+                  )}
+                </View>
+
+                <Text
+                  style={[styles.helperText, showError && styles.errorText]}
+                >
+                  {showError
+                    ? validationError
+                    : `${MIN_LENGTH}–${MAX_LENGTH} characters, no spaces`}
+                </Text>
+              </View>
+            </ScrollView>
+
+            <View style={styles.footer}>
+              <Pressable
+                onPress={handleSave}
+                disabled={!canSubmit}
+                accessibilityRole="button"
+                style={({ pressed }) => [
+                  styles.primaryBtn,
+                  !canSubmit && styles.primaryBtnDisabled,
+                  pressed && canSubmit && styles.pressed,
+                ]}
+              >
+                <Text style={styles.primaryBtnText}>
+                  {isSubmitting
+                    ? isCreate
+                      ? "Joining..."
+                      : "Saving..."
+                    : isCreate
+                      ? "Join Leaderboard"
+                      : "Save changes"}
+                </Text>
+              </Pressable>
+            </View>
+          </Animated.View>
+        </KeyboardAvoidingView>
+
+        {/* Render outside KeyboardAvoidingView so banner stays pinned at top */}
+        <NotificationBanner
+          triggerKey={error?.id}
+          visible={Boolean(error)}
+          title={error?.title}
+          message={error?.message ?? null}
+          variant="error"
+          onHide={() => onDismissError?.()}
+        />
+      </View>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
+  modalRoot: {
+    flex: 1,
+  },
   overlay: {
     flex: 1,
     backgroundColor: "rgba(23, 22, 26, 0.52)",

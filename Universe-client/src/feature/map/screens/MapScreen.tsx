@@ -1,8 +1,17 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import {
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { CampusMapView, CampusMapViewHandle } from "../components/CampusMapView";
+import {
+  CampusMapView,
+  CampusMapViewHandle,
+} from "../components/CampusMapView";
 import MapSearchBar, { CategoryFilter } from "../components/MapSearchBar";
 import MapControls from "../components/MapControls";
 import BuildingSheet from "../components/BuildingSheet";
@@ -16,12 +25,13 @@ function resolveBuildingFromLocation(location?: string): string | null {
   const directMatch = CAMPUS_BUILDINGS.find(
     (b) =>
       lower.includes(b.shortName.toLowerCase()) ||
-      lower.includes(b.fullName.toLowerCase())
+      lower.includes(b.fullName.toLowerCase()),
   );
   if (directMatch) return directMatch.id;
 
   if (lower.includes("building bd")) return "bud";
-  if (lower.includes("building bb") || lower.includes("biblioteka")) return "bg";
+  if (lower.includes("building bb") || lower.includes("biblioteka"))
+    return "bg";
   if (lower.includes("building a")) return "aeii";
   if (lower.includes("building b")) return "elektr-b";
   if (lower.includes("building c")) return "elektr-c";
@@ -39,22 +49,24 @@ export default function MapScreen() {
   const mapRef = useRef<CampusMapViewHandle>(null);
 
   const [selectedBuildingId, setSelectedBuildingId] = useState<string | null>(
-    null
+    null,
   );
   const [selectedCategory, setSelectedCategory] =
     useState<CategoryFilter>("all");
   const [is3D, setIs3D] = useState(true);
+  const [sheetHeight, setSheetHeight] = useState(330);
+  const [quickDockHeight, setQuickDockHeight] = useState(64);
 
   const filteredBuildings = useMemo(() => {
     if (selectedCategory === "all") return CAMPUS_BUILDINGS;
     return CAMPUS_BUILDINGS.filter((b) =>
-      (b.categories ?? [b.category]).includes(selectedCategory)
+      (b.categories ?? [b.category]).includes(selectedCategory),
     );
   }, [selectedCategory]);
 
   const primaryFilteredBuildings = useMemo(
     () => filteredBuildings.filter((b) => b.showMarker !== false),
-    [filteredBuildings]
+    [filteredBuildings],
   );
 
   const visibleBuildingIds = useMemo(() => {
@@ -64,7 +76,7 @@ export default function MapScreen() {
 
   const selectedBuilding = useMemo(
     () => CAMPUS_BUILDINGS.find((b) => b.id === selectedBuildingId) ?? null,
-    [selectedBuildingId]
+    [selectedBuildingId],
   );
 
   useEffect(() => {
@@ -83,7 +95,7 @@ export default function MapScreen() {
       const stillMatches =
         category === "all" ||
         (selectedBuilding.categories ?? [selectedBuilding.category]).includes(
-          category
+          category,
         );
       if (!stillMatches) {
         setSelectedBuildingId(null);
@@ -136,7 +148,9 @@ export default function MapScreen() {
       <View
         style={[
           styles.controlsOverlay,
-          { bottom: selectedBuilding ? 345 : 88 },
+          {
+            bottom: selectedBuilding ? sheetHeight + 14 : quickDockHeight + 24,
+          },
         ]}
         pointerEvents="box-none"
       >
@@ -150,7 +164,11 @@ export default function MapScreen() {
       </View>
 
       {!selectedBuilding && (
-        <View style={styles.quickDockOverlay} pointerEvents="box-none">
+        <View
+          style={styles.quickDockOverlay}
+          pointerEvents="box-none"
+          onLayout={(e) => setQuickDockHeight(e.nativeEvent.layout.height)}
+        >
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -164,10 +182,7 @@ export default function MapScreen() {
                 onPress={() => handleSelectBuilding(b.id)}
               >
                 <View
-                  style={[
-                    styles.quickDot,
-                    { backgroundColor: b.facultyColor },
-                  ]}
+                  style={[styles.quickDot, { backgroundColor: b.facultyColor }]}
                 />
                 <View>
                   <Text style={styles.quickShort}>{b.shortName}</Text>
@@ -182,7 +197,11 @@ export default function MapScreen() {
       )}
 
       {selectedBuilding && (
-        <View style={styles.sheetOverlay} pointerEvents="box-none">
+        <View
+          style={styles.sheetOverlay}
+          pointerEvents="box-none"
+          onLayout={(e) => setSheetHeight(e.nativeEvent.layout.height)}
+        >
           <BuildingSheet
             building={selectedBuilding}
             onClose={() => setSelectedBuildingId(null)}
@@ -196,7 +215,7 @@ export default function MapScreen() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: "#F4F2EE",
+    backgroundColor: "#F6F5F0",
   },
   topOverlay: {
     position: "absolute",
@@ -225,15 +244,17 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 10,
     backgroundColor: "rgba(255, 255, 255, 0.96)",
+    borderWidth: 1,
+    borderColor: "#E5E1D8",
     borderRadius: 18,
     paddingHorizontal: 14,
     paddingVertical: 11,
     maxWidth: 210,
-    shadowColor: "#0F172A",
-    shadowOpacity: 0.12,
+    shadowColor: "#17161A",
+    shadowOpacity: 0.08,
     shadowRadius: 12,
     shadowOffset: { width: 0, height: 4 },
-    elevation: 5,
+    elevation: 4,
   },
   quickDot: {
     width: 11,
@@ -241,14 +262,14 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   quickShort: {
-    fontFamily: "Georama_800ExtraBold",
+    fontFamily: "Onest_800ExtraBold",
     fontSize: 13.5,
-    color: "#1E293B",
+    color: "#17161A",
   },
   quickFull: {
     fontFamily: "Onest_400Regular",
     fontSize: 11,
-    color: "#64748B",
+    color: "#5F5A55",
     maxWidth: 150,
   },
   sheetOverlay: {

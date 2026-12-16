@@ -1,14 +1,11 @@
-
 import { useState } from "react";
 
-import type { Product } from "../types/product";
+import type { Product } from "../types";
 
 export default function useSwapOffers() {
   const [offerVisible, setOfferVisible] = useState(false);
   const [offerTarget, setOfferTarget] = useState<Product | null>(null);
-  const [selectedOfferId, setSelectedOfferId] = useState<string | null>(
-    null
-  );
+  const [selectedOfferId, setSelectedOfferId] = useState<string | null>(null);
 
   const openOffer = (product: Product) => {
     setOfferTarget(product);
@@ -27,11 +24,7 @@ export default function useSwapOffers() {
   };
 
   const getSelectedOffer = (myProducts: Product[]) => {
-    return (
-      myProducts.find(
-        (product) => product.id === selectedOfferId
-      ) ?? null
-    );
+    return myProducts.find((product) => product.id === selectedOfferId) ?? null;
   };
 
   return {

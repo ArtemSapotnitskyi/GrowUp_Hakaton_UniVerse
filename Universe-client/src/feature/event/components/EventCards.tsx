@@ -1,7 +1,10 @@
 import { Feather } from "@expo/vector-icons";
 import { StyleSheet, Text, View } from "react-native";
-import Button from "@/components/ui/Button/Button";
-import type { EventCard, MentorRequest } from "@/services/events.service";
+import Button from "../../../components/ui/Button/Button";
+import type {
+  EventCard,
+  MentorRequest,
+} from "../../../services/events.service";
 
 const dateFormat = new Intl.DateTimeFormat("en-GB", {
   day: "2-digit",
@@ -27,7 +30,9 @@ export function EventListingCard({
   const startsAt = new Date(event.startsAt);
   const endsAt = new Date(event.endsAt);
   const cancelClosesAt = startsAt.getTime() - 30 * 60 * 1000;
-  const actionClosed = event.isJoined ? serverNow >= cancelClosesAt : serverNow >= startsAt.getTime();
+  const actionClosed = event.isJoined
+    ? serverNow >= cancelClosesAt
+    : serverNow >= startsAt.getTime();
   const date = dateFormat.format(startsAt).replace(/\//g, ".");
   const endDate = dateFormat.format(endsAt).replace(/\//g, ".");
   const timeRange = `${timeFormat.format(startsAt)}–${timeFormat.format(endsAt)}`;
@@ -36,7 +41,11 @@ export function EventListingCard({
     : 0;
   const cooldown = remaining > 0;
   const clock = `${String(Math.floor(remaining / 60)).padStart(2, "0")}:${String(remaining % 60).padStart(2, "0")}`;
-  let actionLabel = event.isJoined ? "Cancel" : cooldown ? `Join ${clock}` : "Join";
+  let actionLabel = event.isJoined
+    ? "Cancel"
+    : cooldown
+      ? `Join ${clock}`
+      : "Join";
   if (actionClosed) {
     actionLabel = event.isJoined ? "Cancel closed" : "Join closed";
     if (serverNow >= endsAt.getTime()) actionLabel = "Ended";
@@ -53,7 +62,8 @@ export function EventListingCard({
           <View style={styles.detailRow}>
             <Feather name="clock" size={19} color="#414142" />
             <Text style={styles.detailText}>
-              {timeRange}{endDate !== date ? ` (${endDate})` : ""}
+              {timeRange}
+              {endDate !== date ? ` (${endDate})` : ""}
             </Text>
           </View>
           <View style={styles.detailRow}>
@@ -76,23 +86,33 @@ export function EventListingCard({
         {event.rewardCoins > 0 && (
           <View style={styles.reward}>
             <Feather name="disc" size={16} color="#D09312" />
-            <Text style={styles.rewardText}>+ {event.rewardCoins} after event</Text>
+            <Text style={styles.rewardText}>
+              + {event.rewardCoins} after event
+            </Text>
           </View>
         )}
         {event.isJoined && <Text style={styles.joined}>Joined</Text>}
         <Button
           accessibilityRole="button"
           accessibilityLabel={actionLabel}
-          accessibilityState={{ disabled: disabled || cooldown || actionClosed }}
+          accessibilityState={{
+            disabled: disabled || cooldown || actionClosed,
+          }}
           disabled={disabled || cooldown || actionClosed}
-          style={[styles.compactButton, event.isJoined && !disabled && !actionClosed && styles.cancelButton]}
+          style={[
+            styles.compactButton,
+            event.isJoined && !disabled && !actionClosed && styles.cancelButton,
+          ]}
           onPress={onParticipation}
         >
           <Text style={styles.buttonLabel}>{actionLabel}</Text>
         </Button>
       </View>
       {event.isJoined && !actionClosed && (
-        <Text style={styles.muted}>Cancel before {timeFormat.format(cancelClosesAt)} on {dateFormat.format(cancelClosesAt)}</Text>
+        <Text style={styles.muted}>
+          Cancel before {timeFormat.format(cancelClosesAt)} on{" "}
+          {dateFormat.format(cancelClosesAt)}
+        </Text>
       )}
     </View>
   );
@@ -109,8 +129,14 @@ export function MentorListingCard({
   onHelp: () => void;
   onThread: () => void;
 }) {
-  const status = request.status === "open" ? "Open" : request.status === "assigned" ? "Assigned" : "Completed";
-  const hasThread = request.status !== "open" && (request.isAuthor || request.isHelper);
+  const status =
+    request.status === "open"
+      ? "Open"
+      : request.status === "assigned"
+        ? "Assigned"
+        : "Completed";
+  const hasThread =
+    request.status !== "open" && (request.isAuthor || request.isHelper);
 
   return (
     <View style={styles.card}>
@@ -119,7 +145,9 @@ export function MentorListingCard({
         <Text style={styles.date}>{status}</Text>
       </View>
       <Text style={styles.muted}>Requested by {request.authorName}</Text>
-      {request.helperName && <Text style={styles.muted}>Helper: {request.helperName}</Text>}
+      {request.helperName && (
+        <Text style={styles.muted}>Helper: {request.helperName}</Text>
+      )}
       <Text style={styles.description}>{request.description}</Text>
       <View style={styles.cardFooter}>
         <View style={styles.reward}>
@@ -127,12 +155,22 @@ export function MentorListingCard({
           <Text style={styles.rewardText}>+ 30</Text>
         </View>
         {request.status === "open" && !request.isAuthor && (
-          <Button accessibilityRole="button" disabled={disabled} onPress={onHelp} style={styles.compactButton}>
+          <Button
+            accessibilityRole="button"
+            disabled={disabled}
+            onPress={onHelp}
+            style={styles.compactButton}
+          >
             <Text style={styles.buttonLabel}>Help</Text>
           </Button>
         )}
         {hasThread && (
-          <Button accessibilityRole="button" disabled={disabled} onPress={onThread} style={styles.compactButton}>
+          <Button
+            accessibilityRole="button"
+            disabled={disabled}
+            onPress={onThread}
+            style={styles.compactButton}
+          >
             <Text style={styles.buttonLabel}>Messages</Text>
           </Button>
         )}
@@ -187,8 +225,18 @@ const styles = StyleSheet.create({
   muted: { color: "#535C6D", fontFamily: "Onest_400Regular", fontSize: 13 },
   peopleIcon: { padding: 7, borderRadius: 7, backgroundColor: "#D2E5FA" },
   count: { color: "#003C7D", fontFamily: "Onest_700Bold", fontSize: 16 },
-  description: { color: "#535C6D", fontFamily: "Onest_400Regular", fontSize: 15, lineHeight: 21 },
-  cardFooter: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },
+  description: {
+    color: "#535C6D",
+    fontFamily: "Onest_400Regular",
+    fontSize: 15,
+    lineHeight: 21,
+  },
+  cardFooter: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: 8,
+  },
   joined: {
     maxWidth: "100%",
     fontFamily: "Onest_600SemiBold",
@@ -210,7 +258,12 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 6,
   },
-  rewardText: { flexShrink: 1, color: "#6D4900", fontFamily: "Onest_700Bold", fontSize: 13 },
+  rewardText: {
+    flexShrink: 1,
+    color: "#6D4900",
+    fontFamily: "Onest_700Bold",
+    fontSize: 13,
+  },
   compactButton: {
     maxWidth: "100%",
     height: "auto",

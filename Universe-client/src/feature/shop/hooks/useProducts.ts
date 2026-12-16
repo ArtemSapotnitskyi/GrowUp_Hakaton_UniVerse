@@ -1,95 +1,138 @@
-
-import { useEffect, useMemo, useState } from "react";
-
-import {
-  createProduct,
-  deleteProduct,
-  getProducts,
-  type CreateProductRequest,
-} from "../../../services/shop.service";
-import { userStorage } from "../../../services/storage/userStorage";
-import type { Product } from "../types/product";
-import {
-  getMyProducts,
-  getSwapProducts,
-} from "../utils/productHelpers";
+import { useCallback, useMemo, useRef, useState } from "react";
+import { useFocusEffect } from "expo-router";
+import { getShopErrorMessage, shopService } from "@/services/shop.service";
+import { userStorage } from "@/services/storage/userStorage";
+import type { CreateProductPayload, Product } from "../types";
+import { getMyProducts, getSwapProducts } from "../utils/shopHelpers";
 
 export default function useProducts() {
   const [products, setProducts] = useState<Product[]>([]);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isInitialLoading, setIsInitialLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    const loadProducts = async () => {
-      try {
-        setIsLoading(true);
-        setError(null);
+  const isLoadingRef = useRef(false);
+  const isCreatingRef = useRef(false);
 
-        const [data, currentUser] = await Promise.all([
-          getProducts(),
+  const syncProducts = useCallback(
+    async (options?: { isActive?: () => boolean }) => {
+      if (isLoadingRef.current) return;
+      isLoadingRef.current = true;
+
+      const canUpdate = () => (options?.isActive ? options.isActive() : true);
+
+      try {
+        const [productsRes, userRes] = await Promise.allSettled([
+          shopService.getProducts(),
           userStorage.getUser(),
         ]);
 
-        setProducts(data);
-        setCurrentUserId(currentUser?.id ?? null);
-      } catch {
-        setError("Failed to load products.");
-      } finally {
-        setIsLoading(false);
-      }
-    };
+        if (!canUpdate()) return;
 
-    loadProducts();
-  }, []);
+        if (userRes.status === "fulfilled") {
+          setCurrentUserId(userRes.value?.id ?? null);
+        }
+
+        if (productsRes.status === "fulfilled") {
+          setProducts(productsRes.value);
+          setError(null);
+        } else {
+          setError(getShopErrorMessage(productsRes.reason));
+        }
+      } finally {
+        isLoadingRef.current = false;
+        if (canUpdate()) {
+          setIsInitialLoading(false);
+        }
+      }
+    },
+    [],
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      void syncProducts({ isActive: () => active });
+      return () => {
+        active = false;
+      };
+    }, [syncProducts]),
+  );
+
+  const refreshProducts = useCallback(async () => {
+    setIsRefreshing(true);
+    try {
+      await syncProducts();
+    } finally {
+      setIsRefreshing(false);
+    }
+  }, [syncProducts]);
 
   const myProducts = useMemo(
     () => getMyProducts(products, currentUserId),
-    [products, currentUserId]
+    [products, currentUserId],
   );
 
   const swapProducts = useMemo(
     () => getSwapProducts(products, currentUserId),
-    [products, currentUserId]
+    [products, currentUserId],
   );
 
-  const addProduct = async (
-    request: CreateProductRequest
-  ): Promise<Product> => {
-    try {
+  const addProduct = useCallback(
+    async (payload: CreateProductPayload): Promise<Product> => {
+      if (isCreatingRef.current) {
+        throw new Error("A listing is already being published.");
+      }
+
+      isCreatingRef.current = true;
       setIsCreating(true);
+      try {
+        const created = await shopService.createProduct(payload);
+        setProducts((current) => [created, ...current]);
+        return created;
+      } finally {
+        isCreatingRef.current = false;
+        setIsCreating(false);
+      }
+    },
+    [],
+  );
 
-      const newProduct = await createProduct(request);
+  const updateProductImages = useCallback(
+    (productId: string, images: string[]) => {
+      setProducts((current) =>
+        current.map((product) =>
+          product.id === productId ? { ...product, images } : product,
+        ),
+      );
+    },
+    [],
+  );
 
-      setProducts((currentProducts) => [
-        newProduct,
-        ...currentProducts,
-      ]);
-
-      return newProduct;
-    } finally {
-      setIsCreating(false);
-    }
-  };
-
-  const removeProduct = async (productId: string): Promise<void> => {
-    await deleteProduct(productId);
-    setProducts((currentProducts) =>
-      currentProducts.filter((product) => product.id !== productId)
-    );
-  };
+  const removeProduct = useCallback(
+    async (productId: string): Promise<void> => {
+      await shopService.deleteProduct(productId);
+      setProducts((current) =>
+        current.filter((product) => product.id !== productId),
+      );
+    },
+    [],
+  );
 
   return {
     products,
-    setProducts,
-    addProduct,
-    removeProduct,
     myProducts,
     swapProducts,
     currentUserId,
-    isLoading,
+    isLoading: isInitialLoading,
+    isRefreshing,
     isCreating,
     error,
+    refreshProducts,
+    addProduct,
+    updateProductImages,
+    removeProduct,
   };
 }

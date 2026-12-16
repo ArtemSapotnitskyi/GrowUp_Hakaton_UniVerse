@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   Animated,
   Easing,
@@ -10,6 +10,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path, Rect } from "react-native-svg";
+import NotificationBanner from "@/components/ui/NotificationBanner/NotificationBanner";
 import { QuestItem } from "../types/index";
 
 interface QrScannerModalProps {
@@ -88,7 +89,7 @@ const CheckCircleIcon = () => (
 );
 
 const PinIcon = () => (
-  <Svg width={15} height={15} viewBox="0 0 24 24" fill="none">
+  <Svg width={25} height={25} viewBox="0 0 24 24" fill="none">
     <Path
       d="M12 21C12 21 18 15.6 18 10.5C18 7.19 15.31 4.5 12 4.5C8.69 4.5 6 7.19 6 10.5C6 15.6 12 21 12 21Z"
       stroke="#003C7D"
@@ -110,17 +111,29 @@ export default function QrScannerModal({
 }: QrScannerModalProps) {
   const insets = useSafeAreaInsets();
   const scanLineY = useRef(new Animated.Value(0)).current;
+  const scanTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [scanState, setScanState] = useState<"scanning" | "success">(
     "scanning",
   );
+  const [cameraNoticeKey, setCameraNoticeKey] = useState<number | null>(null);
+
+  const clearScanTimer = useCallback(() => {
+    if (scanTimerRef.current) {
+      clearTimeout(scanTimerRef.current);
+      scanTimerRef.current = null;
+    }
+  }, []);
 
   useEffect(() => {
     if (!visible) {
+      clearScanTimer();
       setScanState("scanning");
+      setCameraNoticeKey(null);
       return;
     }
 
     setScanState("scanning");
+    setCameraNoticeKey(null);
     scanLineY.setValue(0);
 
     const loop = Animated.loop(
@@ -141,8 +154,15 @@ export default function QrScannerModal({
     );
 
     loop.start();
-    return () => loop.stop();
-  }, [visible, scanLineY]);
+    return () => {
+      loop.stop();
+      clearScanTimer();
+    };
+  }, [visible, scanLineY, clearScanTimer]);
+
+  const hideCameraNotice = useCallback(() => {
+    setCameraNoticeKey(null);
+  }, []);
 
   if (!quest) return null;
 
@@ -150,12 +170,25 @@ export default function QrScannerModal({
   const nextStep = quest.steps.find((s) => !s.completed);
   const stepIndex = Math.min(completedCount + 1, quest.steps.length);
 
+  const handleClose = () => {
+    clearScanTimer();
+    onClose();
+  };
+
+  const handleFramePress = () => {
+    if (scanState === "success") return;
+    setCameraNoticeKey(Date.now());
+  };
+
   const handleSimulatedScan = () => {
     if (scanState === "success") return;
+    setCameraNoticeKey(null);
     setScanState("success");
 
     const scannedCode = nextStep?.qrCode ?? "";
-    setTimeout(() => {
+    clearScanTimer();
+    scanTimerRef.current = setTimeout(() => {
+      scanTimerRef.current = null;
       onScanSuccess(quest.id, scannedCode);
     }, 520);
   };
@@ -166,7 +199,7 @@ export default function QrScannerModal({
       transparent
       animationType="fade"
       statusBarTranslucent
-      onRequestClose={onClose}
+      onRequestClose={handleClose}
     >
       <View style={styles.root}>
         {/*
@@ -191,7 +224,7 @@ export default function QrScannerModal({
           </View>
 
           <Pressable
-            onPress={onClose}
+            onPress={handleClose}
             accessibilityRole="button"
             accessibilityLabel="Close scanner"
             style={({ pressed }) => [
@@ -212,7 +245,12 @@ export default function QrScannerModal({
             Align the campus QR plaque inside the frame
           </Text>
 
-          <View style={styles.frameWrap}>
+          <Pressable
+            onPress={handleFramePress}
+            accessibilityRole="button"
+            accessibilityLabel="QR camera viewfinder"
+            style={styles.frameWrap}
+          >
             <View style={[styles.corner, styles.cornerTL]} />
             <View style={[styles.corner, styles.cornerTR]} />
             <View style={[styles.corner, styles.cornerBL]} />
@@ -233,10 +271,10 @@ export default function QrScannerModal({
                 <Text style={styles.successText}>Verified!</Text>
               </View>
             )}
-          </View>
+          </Pressable>
         </View>
 
-        {/* Bottom Sheet Infos */}
+        {/* Bottom Sheet Info */}
         <View
           style={[
             styles.bottomSheet,
@@ -263,7 +301,7 @@ export default function QrScannerModal({
 
           <View style={styles.actions}>
             <Pressable
-              onPress={onClose}
+              onPress={handleClose}
               accessibilityRole="button"
               style={({ pressed }) => [
                 styles.secondaryBtn,
@@ -290,6 +328,16 @@ export default function QrScannerModal({
             </Pressable>
           </View>
         </View>
+
+        {/* In-modal banner since native Modal renders above root provider */}
+        <NotificationBanner
+          triggerKey={cameraNoticeKey ?? undefined}
+          visible={cameraNoticeKey !== null}
+          title="Camera scanner coming soon"
+          message="Live camera scanning will arrive in an upcoming update. Use Simulate QR scan below."
+          variant="warning"
+          onHide={hideCameraNotice}
+        />
       </View>
     </Modal>
   );
@@ -327,7 +375,7 @@ const styles = StyleSheet.create({
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: "#F4C542",
+    backgroundColor: "#D0E5FB",
   },
   topPillText: {
     fontFamily: "Onest_700Bold",
@@ -376,7 +424,7 @@ const styles = StyleSheet.create({
     position: "absolute",
     width: 34,
     height: 34,
-    borderColor: "#F4C542",
+    borderColor: "#003C7D",
   },
   cornerTL: {
     top: 0,
@@ -410,8 +458,8 @@ const styles = StyleSheet.create({
     height: 3,
     width: "100%",
     borderRadius: 999,
-    backgroundColor: "#F4C542",
-    shadowColor: "#F4C542",
+    backgroundColor: "#003C7D",
+    shadowColor: "#003C7D",
     shadowOpacity: 0.9,
     shadowRadius: 10,
     shadowOffset: { width: 0, height: 0 },
@@ -511,10 +559,10 @@ const styles = StyleSheet.create({
     gap: 8,
     height: 50,
     borderRadius: 16,
-    backgroundColor: "#8A1C33",
+    backgroundColor: "#003C7D",
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: "#5C1020",
+    shadowColor: "#082a4f",
     shadowOpacity: 0.24,
     shadowRadius: 10,
     shadowOffset: { width: 0, height: 4 },

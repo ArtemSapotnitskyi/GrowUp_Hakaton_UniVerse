@@ -7,11 +7,21 @@ import type { CampusBuilding } from "../types";
  */
 export function buildMapHtml(
   buildings: CampusBuilding[],
-  center: [number, number]
+  center: [number, number],
 ): string {
-  const safeBuildingsJson = JSON.stringify(buildings).replace(
+  const leanBuildings = buildings.map((b) => ({
+    id: b.id,
+    shortName: b.shortName,
+    facultyColor: b.facultyColor,
+    center: b.center,
+    height: b.height,
+    polygon: b.polygon,
+    showMarker: b.showMarker,
+  }));
+
+  const safeBuildingsJson = JSON.stringify(leanBuildings).replace(
     /<\/script/gi,
-    "<\\/script"
+    "<\\/script",
   );
   const safeCenterJson = JSON.stringify(center);
 
@@ -30,6 +40,7 @@ export function buildMapHtml(
   />
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <style>
+    /* CHANGED: виправлено універсальний селектор (*) */
     * {
       box-sizing: border-box;
       margin: 0;
@@ -48,6 +59,30 @@ export function buildMapHtml(
     .maplibregl-ctrl-attrib {
       display: none !important;
     }
+    /* ADDED: стилі фолбеку при помилці завантаження MapLibre з CDN */
+    .map-fallback {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      text-align: center;
+      color: #334155;
+      gap: 8px;
+    }
+    .map-fallback-title {
+      font-size: 16px;
+      font-weight: 700;
+      color: #0f172a;
+    }
+    .map-fallback-text {
+      font-size: 13px;
+      color: #64748b;
+      max-width: 260px;
+      line-height: 1.4;
+    }
   </style>
 </head>
 <body>
@@ -65,11 +100,38 @@ export function buildMapHtml(
       var is3DMode = true;
       var buildingById = {};
       var hiddenBaseBuildingIds = {};
+      var checkedOutsideBuildingIds = {};
       var baseFilterDirty = false;
       var baseFilterTimer = null;
 
       BUILDINGS.forEach(function (b) {
         buildingById[b.id] = b;
+      });
+
+      var campusMinX = Infinity;
+      var campusMinY = Infinity;
+      var campusMaxX = -Infinity;
+      var campusMaxY = -Infinity;
+
+      var buildingBBoxes = BUILDINGS.map(function (b) {
+        var ring = b.polygon || [];
+        var minX = Infinity;
+        var minY = Infinity;
+        var maxX = -Infinity;
+        var maxY = -Infinity;
+        for (var i = 0; i < ring.length; i++) {
+          var x = ring[i][0];
+          var y = ring[i][1];
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+        if (minX < campusMinX) campusMinX = minX;
+        if (maxX > campusMaxX) campusMaxX = maxX;
+        if (minY < campusMinY) campusMinY = minY;
+        if (maxY > campusMaxY) campusMaxY = maxY;
+        return [minX, minY, maxX, maxY];
       });
 
       function postEvent(evt) {
@@ -82,6 +144,20 @@ export function buildMapHtml(
         } else if (window.parent && window.parent !== window) {
           window.parent.postMessage(payload, "*");
         }
+      }
+
+      if (typeof window.maplibregl === "undefined") {
+        var mapEl = document.getElementById("map");
+        if (mapEl) {
+          mapEl.innerHTML =
+            '<div class="map-fallback">' +
+            '<div class="map-fallback-title">Map unavailable</div>' +
+            '<div class="map-fallback-text">Could not load the 3D map engine. Check your internet connection and reopen the tab.</div>' +
+            "</div>";
+        }
+        window.handleMapCommand = function () {};
+        postEvent({ type: "MAP_READY" });
+        return;
       }
 
       function cleanRing(ring) {
@@ -132,28 +208,16 @@ export function buildMapHtml(
         return [sx / ring.length, sy / ring.length];
       }
 
-      function buildGeoJson(visibleIds) {
-        var isFiltered = Array.isArray(visibleIds);
-        var allowed = {};
-        if (isFiltered) {
-          for (var i = 0; i < visibleIds.length; i++) {
-            allowed[visibleIds[i]] = true;
-          }
-        }
-
+      function buildGeoJson() {
         return {
           type: "FeatureCollection",
           features: BUILDINGS.map(function (b) {
-            var active = !isFiltered || !!allowed[b.id];
             return {
               type: "Feature",
               properties: {
                 id: b.id,
                 shortName: b.shortName,
-                fullName: b.fullName,
-                category: b.category,
                 facultyColor: b.facultyColor,
-                displayColor: active ? b.facultyColor : "#CFCBC3",
                 height: (b.height || 18) + 2
               },
               geometry: {
@@ -163,6 +227,18 @@ export function buildMapHtml(
             };
           })
         };
+      }
+
+      function getBuildingColorExpression(visibleIds) {
+        if (!Array.isArray(visibleIds)) {
+          return ["get", "facultyColor"];
+        }
+        return [
+          "case",
+          ["in", ["get", "id"], ["literal", visibleIds]],
+          ["get", "facultyColor"],
+          "#CFCBC3"
+        ];
       }
 
       function buildLabelsGeoJson() {
@@ -255,12 +331,31 @@ export function buildMapHtml(
           for (var i = 0; i < feats.length; i++) {
             var f = feats[i];
             if (f.id === undefined || f.id === null) continue;
-            if (hiddenBaseBuildingIds[f.id]) continue;
+            if (hiddenBaseBuildingIds[f.id] || checkedOutsideBuildingIds[f.id]) continue;
 
             var pt = getFeatureCenter(f.geometry);
             if (!pt) continue;
 
+            if (
+              pt[0] < campusMinX ||
+              pt[0] > campusMaxX ||
+              pt[1] < campusMinY ||
+              pt[1] > campusMaxY
+            ) {
+              checkedOutsideBuildingIds[f.id] = true;
+              continue;
+            }
+
             for (var j = 0; j < BUILDINGS.length; j++) {
+              var bb = buildingBBoxes[j];
+              if (
+                pt[0] < bb[0] ||
+                pt[0] > bb[2] ||
+                pt[1] < bb[1] ||
+                pt[1] > bb[3]
+              ) {
+                continue;
+              }
               if (pointInPolygon(pt, BUILDINGS[j].polygon)) {
                 hiddenBaseBuildingIds[f.id] = true;
                 added = true;
@@ -338,12 +433,21 @@ export function buildMapHtml(
         } catch (e) {}
       }
 
+      // CHANGED: замість src.setData(buildGeoJson(...)) оновлюємо лише paint-вираз кольору на GPU
       function applyFilter(visibleIds) {
         currentVisibleIds = Array.isArray(visibleIds) ? visibleIds : null;
+        var colorExpr = getBuildingColorExpression(currentVisibleIds);
 
-        var src = map.getSource("campus-buildings");
-        if (src && typeof src.setData === "function") {
-          src.setData(buildGeoJson(currentVisibleIds));
+        if (map.getLayer("campus-buildings-base")) {
+          map.setPaintProperty("campus-buildings-base", "fill-color", colorExpr);
+        }
+
+        if (map.getLayer("campus-buildings-3d")) {
+          map.setPaintProperty(
+            "campus-buildings-3d",
+            "fill-extrusion-color",
+            colorExpr
+          );
         }
 
         if (map.getLayer("campus-labels")) {
@@ -419,9 +523,12 @@ export function buildMapHtml(
           );
         }
 
+        // CHANGED: ініціалізуємо статичний GeoJSON і вираз кольору для поточного фільтра
+        var initialColorExpr = getBuildingColorExpression(currentVisibleIds);
+
         map.addSource("campus-buildings", {
           type: "geojson",
-          data: buildGeoJson(currentVisibleIds),
+          data: buildGeoJson(),
           tolerance: 0
         });
 
@@ -432,7 +539,8 @@ export function buildMapHtml(
             type: "fill",
             source: "campus-buildings",
             paint: {
-              "fill-color": ["get", "displayColor"],
+              // CHANGED: використовуємо вираз кольору замість ["get", "displayColor"]
+              "fill-color": initialColorExpr,
               "fill-opacity": 1
             }
           },
@@ -446,7 +554,8 @@ export function buildMapHtml(
             type: "fill-extrusion",
             source: "campus-buildings",
             paint: {
-              "fill-extrusion-color": ["get", "displayColor"],
+              // CHANGED: використовуємо вираз кольору замість ["get", "displayColor"]
+              "fill-extrusion-color": initialColorExpr,
               "fill-extrusion-height": ["get", "height"],
               "fill-extrusion-base": 0,
               "fill-extrusion-opacity": 1,
@@ -484,6 +593,15 @@ export function buildMapHtml(
             "text-halo-width": 2.0
           }
         });
+
+        // ADDED: якщо фільтр прийшов до завершення load, одразу застосовуємо його і до пінів
+        if (currentVisibleIds) {
+          map.setFilter("campus-labels", [
+            "in",
+            ["get", "id"],
+            ["literal", currentVisibleIds]
+          ]);
+        }
       }
 
       map.on("load", function () {
@@ -539,7 +657,7 @@ export function buildMapHtml(
           var pitched = map.getPitch() > 8;
           if (pitched !== is3DMode) {
             is3DMode = pitched;
-            applyTouchPitchMode();
+            // CHANGED: прибрано applyTouchPitchMode(), щоб ручний нахил у 2D не блокував повернення в 3D жестом
             postEvent({ type: "MODE_CHANGED", is3D: is3DMode });
           }
         });

@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useRef, useState } from "react";
 import {
   Keyboard,
   KeyboardAvoidingView,
@@ -12,32 +12,44 @@ import {
 import { useRouter } from "expo-router";
 import LoginCard from "../components/LoginCard";
 import Button from "@/components/ui/Button/Button";
-import NotificationBanner from "@/components/ui/NotificationBanner/NotificationBanner";
+import { useNotification } from "@/components/ui/NotificationBanner/NotificationContext";
 import { authService, getAuthErrorMessage } from "@/services/auth.service";
 
 export default function AuthScreen() {
   const router = useRouter();
+  const { showNotification, hideNotification } = useNotification();
+  const hasLoginErrorRef = useRef(false);
 
   const [login, setLogin] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
-  const dismissError = useCallback(() => {
-    setError(null);
-  }, []);
+  const showLoginError = (message: string) => {
+    hasLoginErrorRef.current = true;
+    showNotification({
+      title: "Unable to sign in",
+      message,
+      variant: "error",
+    });
+  };
+
+  const clearLoginError = () => {
+    if (!hasLoginErrorRef.current) return;
+    hasLoginErrorRef.current = false;
+    hideNotification();
+  };
 
   const handleLogin = async () => {
     if (isLoading) return;
 
     const trimmedLogin = login.trim();
     if (!trimmedLogin || !password) {
-      setError("Please enter your USOS login and password.");
+      showLoginError("Please enter your USOS login and password.");
       return;
     }
 
     Keyboard.dismiss();
-    setError(null);
+    clearLoginError();
     setIsLoading(true);
 
     try {
@@ -48,10 +60,21 @@ export default function AuthScreen() {
 
       router.replace("/home");
     } catch (err) {
-      setError(getAuthErrorMessage(err));
+      showLoginError(getAuthErrorMessage(err));
     } finally {
       setIsLoading(false);
     }
+  };
+
+  const handleSuggestUniversity = () => {
+    Keyboard.dismiss();
+    hasLoginErrorRef.current = false;
+    showNotification({
+      title: "University requests coming soon",
+      message:
+        "Suggesting new universities will be available in an upcoming update.",
+      variant: "warning",
+    });
   };
 
   return (
@@ -70,11 +93,11 @@ export default function AuthScreen() {
             password={password}
             onChangeLogin={(value) => {
               setLogin(value);
-              if (error) setError(null);
+              clearLoginError();
             }}
             onChangePassword={(value) => {
               setPassword(value);
-              if (error) setError(null);
+              clearLoginError();
             }}
           />
 
@@ -86,20 +109,16 @@ export default function AuthScreen() {
           </Button>
         </View>
 
-        <TouchableOpacity style={styles.footerLink}>
+        <TouchableOpacity
+          style={styles.footerLink}
+          onPress={handleSuggestUniversity}
+          activeOpacity={0.75}
+        >
           <Text style={styles.footerLinkText}>
             Can't find your university? Suggest it.
           </Text>
         </TouchableOpacity>
       </ScrollView>
-
-      <NotificationBanner
-        visible={Boolean(error)}
-        title="Unable to sign in"
-        message={error}
-        variant="error"
-        onHide={dismissError}
-      />
     </KeyboardAvoidingView>
   );
 }
