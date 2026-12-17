@@ -13,7 +13,6 @@ public class ProductResponse
     public string Location { get; set; } = string.Empty;
     public string Phone { get; set; } = string.Empty;
     public string Seller { get; set; } = string.Empty;
-    public string? SellerAvatarUrl { get; set; }
     public List<ProductImageResponse> Images { get; set; } = new();
     public DateTime CreatedAt { get; set; }
 }

@@ -1,14 +1,16 @@
-
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Universe.Api.DTOs.Shop;
 using Universe.Api.Services.Interfaces;
 
 namespace Universe.Api.Controllers;
 
+[Authorize]
 [Route("api/shop")]
 public class ShopController : BaseApiController
 {
+    private const long MaxUploadRequestSizeBytes = 26 * 1024 * 1024;
     private readonly IShopService _shopService;
 
     public ShopController(IShopService shopService)
@@ -19,97 +21,77 @@ public class ShopController : BaseApiController
     [HttpGet("products")]
     public async Task<ActionResult<List<ProductResponse>>> GetProducts(
         [FromQuery] string? category,
-        [FromQuery] string? type)
+        [FromQuery] string? type,
+        [FromQuery] int limit = 100)
     {
-        var products = await _shopService.GetProductsAsync(category, type);
+        var products = await _shopService.GetProductsAsync(CurrentUserId, category, type, limit);
         return Ok(products);
     }
 
     [HttpGet("products/{id:guid}")]
     public async Task<ActionResult<ProductResponse>> GetProduct(Guid id)
     {
-        var product = await _shopService.GetProductByIdAsync(id);
-
+        var product = await _shopService.GetProductByIdAsync(CurrentUserId, id);
         if (product is null)
             return NotFound(new { message = "Product not found." });
 
         return Ok(product);
     }
 
-    [Authorize]
     [HttpPost("products")]
-    public async Task<ActionResult<ProductResponse>> CreateProduct(CreateProductRequest request)
+    public async Task<ActionResult<ProductResponse>> CreateProduct([FromBody] CreateProductRequest request)
     {
-        var (success, data, error) = await _shopService.CreateProductAsync(CurrentUserId, request);
+        var result = await _shopService.CreateProductAsync(CurrentUserId, request);
+        if (!result.Success)
+            return ToErrorResult(result.ErrorKind, result.Error);
 
-        if (!success)
-            return BadRequest(new { message = error });
-
-        return CreatedAtAction(nameof(GetProduct), new { id = data!.Id }, data);
+        return CreatedAtAction(nameof(GetProduct), new { id = result.Data!.Id }, result.Data);
     }
 
-    [Authorize]
     [HttpPost("products/{id:guid}/images")]
     [Consumes("multipart/form-data")]
+    [RequestSizeLimit(MaxUploadRequestSizeBytes)]
+    [RequestFormLimits(MultipartBodyLengthLimit = MaxUploadRequestSizeBytes)]
     public async Task<IActionResult> UploadProductImages(
         Guid id,
         [FromForm] List<IFormFile> files)
     {
-        var (success, data, error) = await _shopService.UploadProductImagesAsync(
-            CurrentUserId,
-            id,
-            files);
+        var result = await _shopService.UploadProductImagesAsync(CurrentUserId, id, files);
+        if (!result.Success)
+            return ToErrorResult(result.ErrorKind, result.Error);
 
-        if (!success)
-        {
-            if (error == "Product not found.")
-                return NotFound(new { message = error });
-
-            if (error == "You cannot upload images to another user's product.")
-                return Forbid();
-
-            return BadRequest(new { message = error });
-        }
-
-        return Ok(new { images = data });
+        return Ok(new { images = result.Data });
     }
 
-
-    [Authorize]
     [HttpDelete("products/{productId:guid}/images/{imageId:guid}")]
     public async Task<IActionResult> DeleteProductImage(Guid productId, Guid imageId)
     {
-        var (success, error) = await _shopService.DeleteProductImageAsync(
-            CurrentUserId,
-            productId,
-            imageId);
-
-        if (!success)
-        {
-            if (error == "Product not found." || error == "Image not found.")
-                return NotFound(new { message = error });
-
-            return Forbid();
-        }
+        var result = await _shopService.DeleteProductImageAsync(CurrentUserId, productId, imageId);
+        if (!result.Success)
+            return ToErrorResult(result.ErrorKind, result.Error);
 
         return NoContent();
     }
 
-
-    [Authorize]
     [HttpDelete("products/{id:guid}")]
     public async Task<IActionResult> DeleteProduct(Guid id)
     {
-        var (success, error) = await _shopService.DeleteProductAsync(CurrentUserId, id);
-
-        if (!success)
-        {
-            if (error == "Product not found.")
-                return NotFound(new { message = error });
-
-            return Forbid();
-        }
+        var result = await _shopService.DeleteProductAsync(CurrentUserId, id);
+        if (!result.Success)
+            return ToErrorResult(result.ErrorKind, result.Error);
 
         return NoContent();
+    }
+
+    private ActionResult ToErrorResult(ShopErrorKind kind, string? message)
+    {
+        var payload = new { message = message ?? "Request failed." };
+
+        return kind switch
+        {
+            ShopErrorKind.NotFound => NotFound(payload),
+            ShopErrorKind.Forbidden => StatusCode(StatusCodes.Status403Forbidden, payload),
+            _ => BadRequest(payload)
+        };
     }
 }

@@ -62,7 +62,43 @@ public partial class UniverseDbContext : DbContext
 
         modelBuilder.Entity<Product>(entity =>
         {
-            entity.Property(p => p.Type).HasConversion<string>();
+            entity.ToTable("Products", t =>
+            {
+                t.HasCheckConstraint("CK_Products_Price_NonNegative", "\"Price\" >= 0");
+            });
+
+            entity.Property(p => p.Title)
+                .IsRequired()
+                .HasMaxLength(120);
+
+            entity.Property(p => p.Description)
+                .IsRequired()
+                .HasMaxLength(2000);
+
+            entity.Property(p => p.Category)
+                .IsRequired()
+                .HasMaxLength(50);
+
+            entity.Property(p => p.Type)
+                .IsRequired()
+                .HasConversion<string>()
+                .HasMaxLength(16);
+
+            entity.Property(p => p.Condition)
+                .IsRequired()
+                .HasMaxLength(50);
+
+            entity.Property(p => p.Location)
+                .IsRequired()
+                .HasMaxLength(200);
+
+            entity.Property(p => p.Phone)
+                .IsRequired()
+                .HasMaxLength(32);
+
+            entity.HasIndex(p => p.SellerId);
+            entity.HasIndex(p => p.CreatedAt);
+            entity.HasIndex(p => new { p.Category, p.Type, p.CreatedAt });
 
             entity.HasOne(p => p.Seller)
                 .WithMany()
@@ -72,6 +108,17 @@ public partial class UniverseDbContext : DbContext
 
         modelBuilder.Entity<ProductImage>(entity =>
         {
+            entity.ToTable("ProductImages", t =>
+            {
+                t.HasCheckConstraint("CK_ProductImages_DisplayOrder_NonNegative", "\"DisplayOrder\" >= 0");
+            });
+
+            entity.Property(i => i.ImageUrl)
+                .IsRequired()
+                .HasMaxLength(500);
+
+            entity.HasIndex(i => new { i.ProductId, i.DisplayOrder });
+
             entity.HasOne(i => i.Product)
                 .WithMany(p => p.Images)
                 .HasForeignKey(i => i.ProductId)

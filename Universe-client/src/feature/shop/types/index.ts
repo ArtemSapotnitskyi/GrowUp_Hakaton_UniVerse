@@ -18,7 +18,6 @@ export interface Product {
   location: string;
   images: string[];
   seller: string;
-  sellerAvatarUrl?: string | null;
   phone: string;
   createdAt?: string;
 }
