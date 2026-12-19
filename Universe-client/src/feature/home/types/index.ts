@@ -19,6 +19,7 @@ export interface PromptSuggestion {
 export interface AiAssistantCardProps {
   suggestions: PromptSuggestion[];
   onSubmit: (prompt: string) => void;
+  onOpen?: (draft?: string) => void;
   placeholder?: string;
 }
 

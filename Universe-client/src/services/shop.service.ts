@@ -1,4 +1,3 @@
-
 import axios from "axios";
 
 import type {
@@ -29,7 +28,6 @@ interface BackendProduct {
   location: string;
   phone: string;
   seller: string;
-  sellerAvatarUrl: string | null;
   images: BackendProductImage[] | null;
   createdAt: string;
 }
@@ -99,7 +97,6 @@ function mapProduct(product: BackendProduct): Product {
     images: imageDetails.map((image) => image.imageUrl),
     imageDetails,
     seller: product.seller,
-    sellerAvatarUrl: product.sellerAvatarUrl,
     phone: product.phone,
     createdAt: product.createdAt,
   };
@@ -175,13 +172,8 @@ export const shopService = {
     await apiClient.delete(`/shop/products/${productId}`);
   },
 
-  async deleteProductImage(
-    productId: string,
-    imageId: string,
-  ): Promise<void> {
-    await apiClient.delete(
-      `/shop/products/${productId}/images/${imageId}`,
-    );
+  async deleteProductImage(productId: string, imageId: string): Promise<void> {
+    await apiClient.delete(`/shop/products/${productId}/images/${imageId}`);
   },
 
   async uploadProductImages(

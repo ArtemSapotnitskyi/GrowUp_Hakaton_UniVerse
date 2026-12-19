@@ -204,14 +204,21 @@ export default function HomeScreen() {
     router.navigate("/(main)/quest");
   };
 
-  // Show coming-soon banner until AI Assistant is enabled
-  const handleOpenAssistant = (_prompt: string) => {
+  // Opens assistant chat with the user's message already submitted
+  const handleSubmitAssistant = (prompt: string) => {
     Keyboard.dismiss();
-    showNotification({
-      title: "AI Assistant coming soon",
-      message:
-        "This feature is currently in development and will arrive in an upcoming update.",
-      variant: "warning",
+    router.push({
+      pathname: "/assistant",
+      params: { prompt },
+    });
+  };
+
+  // Opens empty assistant chat ready for typing (preserves optional draft text)
+  const handleOpenAssistant = (draft?: string) => {
+    Keyboard.dismiss();
+    router.push({
+      pathname: "/assistant",
+      params: draft ? { draft, autoFocus: "1" } : { autoFocus: "1" },
     });
   };
 
@@ -351,7 +358,8 @@ export default function HomeScreen() {
         )}
         <AiAssistantCard
           suggestions={ASSISTANT_SUGGESTIONS_SEED}
-          onSubmit={handleOpenAssistant}
+          onSubmit={handleSubmitAssistant}
+          onOpen={handleOpenAssistant}
         />
         {activeQuestCard && (
           <QuestCard

@@ -31,6 +31,7 @@ const SparkleIcon = () => (
 export default function AiAssistantCard({
   suggestions,
   onSubmit,
+  onOpen,
   placeholder = "Ask about rules or fill a form",
 }: AiAssistantCardProps) {
   const [query, setQuery] = useState("");
@@ -44,10 +45,40 @@ export default function AiAssistantCard({
     onSubmit(trimmed);
   };
 
+  const handleCardPress = () => {
+    if (!onOpen) return;
+
+    const draft = query.trim();
+    if (draft) {
+      setQuery("");
+      onOpen(draft);
+      return;
+    }
+
+    onOpen();
+  };
+
   return (
-    <View style={styles.card}>
+    <Pressable
+      onPress={handleCardPress}
+      disabled={!onOpen}
+      accessibilityRole="button"
+      accessibilityLabel="Open AI Assistant"
+      style={({ pressed }) => [
+        styles.card,
+        pressed && Boolean(onOpen) && styles.cardPressed,
+      ]}
+    >
       <View style={styles.inputRow}>
-        <SparkleIcon />
+        <Pressable
+          onPress={handleCardPress}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel="Open AI Assistant chat"
+          style={({ pressed }) => [pressed && styles.pressed]}
+        >
+          <SparkleIcon />
+        </Pressable>
 
         <TextInput
           value={query}
@@ -60,14 +91,19 @@ export default function AiAssistantCard({
         />
 
         <Pressable
-          onPress={() => handleSend(query)}
-          disabled={!hasText}
+          onPress={() => {
+            if (hasText) {
+              handleSend(query);
+            } else {
+              handleCardPress();
+            }
+          }}
           accessibilityRole="button"
-          accessibilityLabel="Send question"
+          accessibilityLabel={hasText ? "Send question" : "Open AI Assistant"}
           style={({ pressed }) => [
             styles.sendBtn,
             hasText && styles.sendBtnActive,
-            pressed && hasText && styles.pressed,
+            pressed && styles.pressed,
           ]}
         >
           <Feather
@@ -100,7 +136,7 @@ export default function AiAssistantCard({
           )}
         />
       )}
-    </View>
+    </Pressable>
   );
 }
 
@@ -111,6 +147,10 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     gap: 10,
     overflow: "hidden",
+  },
+  cardPressed: {
+    opacity: 0.94,
+    transform: [{ scale: 0.99 }],
   },
   inputRow: {
     marginHorizontal: 12,
